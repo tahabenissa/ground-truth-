@@ -1,167 +1,178 @@
 # 03 — Threat model
 
+Track 2 — False-Data Injection, in-situ sensing.
+
 ## Guiding question
 
 > Can we determine whether a disaster observation received through a satellite communication chain is trustworthy?
 
+Under Track 2 the observation in question is an **in-situ measurement**: the ground truth itself.
+
 ## Segment under analysis
 
-The **ground link** that delivers an EO-derived hazard product to a maritime VSAT terminal.
+An ocean observing network of moored buoys that reports to a hazard service, which warns vessels.
 
 ```mermaid
 flowchart LR
-    EO["EO data provider"] --> HS["Hazard service (origin)"]
-    HS --> HUB["Teleport / hub"]
-    HUB -- "uplink" --> SAT["GEO satellite (bent pipe)"]
-    SAT -- "forward downlink, wide beam" --> ANT["Vessel antenna"]
-    ANT --> MODEM["VSAT modem"]
-    MODEM --> NET["Ship network"]
-    NET --> BRIDGE["Bridge display / crew"]
+    ENV["Sea state and weather"] --> TR["Transducers"]
+    TR --> LOG["Logger + firmware"]
+    LOG -- "satellite telemetry" --> GW["Provider gateway"]
+    GW --> ING["Ingest + database"]
+    ING --> PROC["Processing + hazard decision"]
+    PROC --> AL["Alert to vessels"]
 
-    P1(["P1: RF attacker near the vessel"]) -.-> ANT
-    P2(["P2: compromised hub, modem or ship network"]) -.-> HUB
-    P2 -.-> MODEM
-    P3(["P3: rogue uplink through the satellite"]) -.-> SAT
+    P1(["P1: at the sensor"]) -.-> TR
+    P1 -.-> LOG
+    P2(["P2: on the telemetry"]) -.-> GW
+    P3(["P3: in the pipeline"]) -.-> ING
 ```
 
 **Trust boundaries**
 
 | Zone | Trust | Why |
 |---|---|---|
-| Hazard service and its trust anchor | Trusted | This is the origin we authenticate |
-| Terrestrial backhaul, teleport, hub | Untrusted | Third-party infrastructure, reachable from the internet |
-| Space segment and RF path | Untrusted | Open medium, wide beam, transparent transponder |
-| VSAT modem and ship network | Untrusted | Commodity equipment, rarely patched |
-| Verification module on the vessel | Trusted | The only vessel-side component we must trust; holds no secrets |
+| The physical environment | Ground truth | What we are trying to know |
+| Transducers and logger | **Conditionally trusted** | Unattended at sea for months, physically reachable by any boat, firmware rarely updated |
+| Telemetry link and provider gateway | Untrusted | Third-party infrastructure; small unauthenticated messages |
+| Ingest, database, intermediate processing | Untrusted | Reachable from the internet; data is rewritten and reformatted in several hands |
+| Detection and hazard decision module | Trusted | The component we build and must trust |
+| Independent references (other sensors, satellites, models) | Trusted **collectively**, not individually | An attacker is assumed unable to falsify all of them consistently |
 
-The design goal follows directly: trust must be established **end to end**, from the origin to the verification module, without relying on anything in between.
+## Why in-situ sensors are exposed
 
-## Why this link is exposed
-
-- **Broadcast over a huge footprint.** One geostationary beam covers a large part of an ocean basin; anyone inside it can receive the forward link with consumer equipment.
-- **Weak or absent link-layer protection.** Published measurements have repeatedly found maritime and other VSAT traffic carried in clear.
-- **Transparent transponders.** A bent-pipe satellite repeats whatever arrives in its uplink band; it does not authenticate the transmitter.
-- **Isolated receivers.** A vessel far from the coast has no second network over which to cross-check a message, and the crew cannot phone the source.
-- **High-consequence decisions.** Route and speed changes are made on this information.
+- **Unattended and reachable.** A buoy sits alone at sea. Anyone with a boat can touch it.
+- **Constrained.** Little power, little bandwidth, small messages: security features are the first thing left out.
+- **Sparse.** There are few sensors, so each one carries a lot of weight in the picture of the sea. Falsifying one can move a decision.
+- **Trusted by default.** In-situ data is what satellite products are validated against. It is rarely itself questioned.
+- **Faults are common.** Biofouling, drift, storm damage and telemetry glitches are everyday events, so an operator's first explanation for odd data is "the sensor is acting up", not "we are under attack". An attacker hides behind that.
+- **High-consequence decisions.** Storm warnings, routing, port closures and search-and-rescue planning rest on these readings.
 
 ## Assets and required properties
 
 | Asset | Property | Failure means |
 |---|---|---|
-| Hazard alert content | Integrity | Crew acts on altered instructions |
-| Alert origin | Authenticity / provenance | Crew trusts an impostor |
-| Alert timing | Freshness, ordering | Yesterday's "all clear" accepted today |
-| Alert delivery | Availability, **detectable absence** | Warning never arrives and nobody notices |
-| Processing history | Auditability | Cannot trace an alert back to the observation that justified it |
-| Root public key and replay state on the vessel | Integrity | Verification can be subverted |
-| Signing keys at the origin | Confidentiality | Attacker issues valid alerts |
+| A measurement | Integrity, **truthfulness** | The hazard picture is wrong |
+| Measurement origin | Authenticity / provenance | A reading claims to be from a buoy it did not come from |
+| Measurement time and order | Freshness | Last week's calm sea presented as now |
+| Measurement stream | Availability, **detectable absence** | A storm goes unreported and nobody notices |
+| Processing history | Auditability | Cannot trace an alert back to the readings behind it |
+| Sensor private keys | Confidentiality | Attacker signs as the sensor |
+| Sensor registry, replay state, ledger | Integrity | Verification can be subverted |
+| Detector baselines and models | Integrity | Attacker teaches the detector that false is normal |
 
-Confidentiality of the alert itself is **not** a goal: hazard information is public.
+Note the distinction in the first row. **Integrity** means the reading was not changed after the sensor produced it; cryptography delivers that. **Truthfulness** means the reading reflects the sea; only cross-checking delivers that. Track 2 lives in the gap between the two.
 
 ## Attacker profiles
 
-| ID | Position | Capability | Knowledge | Cost |
+| ID | Position | Capability | What signatures do | Cost |
 |---|---|---|---|---|
-| **P1** | Within radio range of the vessel (another boat, a drone, shore near a strait or port approach) | Receives the forward link; transmits on the downlink frequency with a software-defined radio; can overpower the genuine signal at the vessel antenna | Waveform and framing learned by passive reconnaissance; possibly knowledge of our defence | Low: commodity radio and antenna |
-| **P2** | Inside the delivery infrastructure: hub, backhaul, modem firmware, or ship network | Reads, modifies, drops, delays and replays messages **as bytes**, upstream or downstream of the radio | Full protocol knowledge | Medium: requires an intrusion |
-| **P3** | Anywhere in the satellite's uplink footprint | Transmits a rogue carrier to the satellite; the transponder relays it to every terminal in the beam | Carrier plan and waveform | High: large antenna and amplifier, easily noticed by the operator |
-
-Mapping to the three sketches in the team's working diagram: sketch 1 "reconnaissance to injection" is P1; sketch 2 "corrupt data at the source" is P2; sketch 3 "attack via the satellite" is P3.
+| **P1a** | At the transducer | Deceives the physical measurement: shields the anemometer, weights or tethers the buoy, heats or cools a probe, feeds a false analogue signal | **Nothing** — the sensor honestly signs what it measured | Low: a boat and simple tools |
+| **P1b** | In the logger or firmware | Changes values before they are signed; may extract the sensor key | **Nothing** — false data carries a valid signature | Medium: physical access or a firmware vulnerability |
+| **P2** | On the telemetry link or gateway | Reads, injects, modifies, replays, delays and drops messages | **Stops** forgery, modification and replay; does not stop dropping | Low to medium |
+| **P3** | In ingest, database or intermediate processing | Rewrites stored or forwarded values; deletes records | **Stops** it, if verification happens end to end and the ledger is checked | Medium: requires an intrusion |
 
 **Attacker knowledge levels** used in evaluation:
 
-- **Black box:** knows the waveform, not the defence.
-- **Grey box:** knows the defence design and features, not thresholds or the trained model.
-- **White box:** knows everything except private keys.
+- **Black box:** knows what the sensors measure, not the defence.
+- **Grey box:** knows the defence design and which checks exist, not thresholds or trained models.
+- **White box:** knows thresholds and models; can also read the same public satellite and neighbour data we use.
 
-**Assumed out of reach:** the offline root private key; breaking Ed25519 or SHA-256; physical tampering with the verification module.
+**Assumed out of reach:** the offline root key; breaking Ed25519 or SHA-256; simultaneous control of a majority of sensors in a region; falsifying satellite observations.
 
-## Attacks
+## Injection attacks
 
-| ID | Attack | Position | What happens | Impact |
+| ID | Attack | Typical position | What happens | Impact |
 |---|---|---|---|---|
-| **A1** | **Forged alert injection** (overshadowing) | P1, P3 | Attacker transmits a well-formed frame carrying false content, stronger than the genuine signal; the receiver locks to it | Crew receives "no danger, continue" during a real storm |
-| **A2** | **False alarm injection** | P1, P3 | Same mechanism, content is a fabricated hazard | Vessel diverted — toward danger, into an ambush, or simply at cost; erodes trust in the service |
-| **A3** | **Modification in transit** | P2 | Bytes of a genuine alert altered (severity, area, instruction) | As A1, with no radio signature |
-| **A4** | **Replay** | P1, P2 | A previously valid, genuinely signed message is re-sent later | Old "all clear" or old route advice accepted as current |
-| **A5** | **Suppression** | P1 (jam or overshadow with junk), P2 (drop) | The genuine alert never reaches the crew | Crew sails on, believing no alert means no hazard |
-| **A6** | **Selective delay / reordering** | P2 | Alert held back until it is too late, or an update delivered before the message it updates | Late reaction; inconsistent hazard picture |
-| **A7** | **Downgrade** | P2 | Signature and provenance fields stripped so the message looks like a legacy unsigned alert | Verification silently skipped |
-| **A8** | **Issuer key compromise** | P2 at the origin's online systems | Attacker signs arbitrary alerts with a stolen issuer key | Forgeries pass cryptographic checks |
-| **A9** | **Rollback of vessel state** | P2 on the ship network or modem | Replay counter reset so old messages are accepted again | Enables A4 |
+| **F1** | **Bias** | P1, P2, P3 | A constant is added to or subtracted from a variable | Hazard threshold not crossed, or crossed falsely |
+| **F2** | **Scaling** | P1, P2, P3 | Values multiplied by a factor, for example wave height halved | A severe sea reported as moderate |
+| **F3** | **Ramp / drift** | P1, P2, P3 | A slowly growing offset | As F1, but built to stay under change detectors |
+| **F4** | **Freeze** | P1, P2 | The last value is repeated | The sensor appears alive while reporting nothing new |
+| **F5** | **Replay / masking** | P1b, P2, P3 | A recorded stretch of genuine calm data is played back during a storm | The storm is hidden behind perfectly realistic data |
+| **F6** | **Event fabrication** | P1b, P2, P3 | A synthetic storm signature is inserted into calm data | False alarm: diversion, port closure, loss of trust in the service |
+| **F7** | **Noise or spike injection** | P1, P2 | Random noise or outliers added | Degrades quality control; hides other manipulation; provokes false alarms |
+| **F8** | **Suppression** | P1, P2, P3 | Readings are dropped | A gap exactly when the data matters |
+| **F9** | **Delay / timestamp shift** | P2, P3 | Readings arrive late or carry altered times | The hazard picture lags reality |
+| **F10** | **Coordinated injection** | Several sensors | Consistent false values at neighbouring sensors | Defeats neighbour comparison |
+| **F11** | **Provenance stripping** | P2, P3 | Signature fields removed so the record looks like a legacy unsigned one | Verification silently skipped |
+| **F12** | **Sensor key compromise** | P1b | Attacker signs arbitrary readings as the sensor | Forgeries pass L1 |
 
-The motivating case from the idea — real message "severe storm, change route", attacker delivers "no danger" — is **A1 combined with A5**: the forgery only works if the genuine alert is also hidden.
+The motivating case from the original idea — the vessel is told "no danger, continue your route" during a real storm — is **F5 or F2 applied to the buoys upstream of the alert**. The crew never sees a forged message; they see a genuine, correctly signed alert built on false ground truth. That is the silent failure the challenge brief describes.
 
 ### STRIDE view
 
 | STRIDE | Attacks |
 |---|---|
-| Spoofing | A1, A2, A8 |
-| Tampering | A3, A7, A9 |
-| Repudiation | Origin denies an alert, or an attacker's alert cannot be attributed — addressed by signatures and the log |
+| Spoofing | F6, F12 |
+| Tampering | F1, F2, F3, F4, F5, F7, F10, F11 |
+| Repudiation | A sensor's data cannot be attributed, or an operator cannot show what an alert was based on — addressed by per-sensor signatures and the ledger |
 | Information disclosure | Out of scope |
-| Denial of service | A5, A6 |
-| Elevation of privilege | A8, A9 |
+| Denial of service | F8, F9 |
+| Elevation of privilege | F12 |
 
 ## Evasion strategies
 
 An informed attacker adapts to the defence. Each of these is an experiment in the evaluation.
 
-| ID | Target layer | Strategy |
+| ID | Target | Strategy |
 |---|---|---|
-| **E1** | Signal detector | **Power matching:** inject just above the genuine signal instead of far above it |
-| **E2** | Signal detector | **Impairment mimicry:** measure the genuine carrier's frequency offset, timing and level, and reproduce them |
-| **E3** | Signal detector | **Low and slow:** ramp power up gradually so adaptive baselines drift with the attacker |
-| **E4** | Signal detector | **Through-the-transponder injection (P3):** the rogue signal passes through the same satellite and inherits its downlink characteristics |
-| **E5** | Signal detector | **Baseline poisoning:** be present while the detector is learning what "normal" looks like |
-| **E6** | Provenance | **Replay inside the validity window,** before the genuine next message arrives |
-| **E7** | Heartbeat | **Replay old heartbeats** to hide suppression |
-| **E8** | Semantic check | **Plausible lie:** a forged alert that is physically consistent with recent history (needs A8 to be accepted) |
-| **E9** | Fusion / crew | **Alarm fatigue:** provoke many false alarms so the crew disables or ignores the system |
+| **E1** | Change detection | **Slow ramp:** drift below the rate any detector can accumulate |
+| **E2** | Quality control | **Stay in bounds:** keep every value inside range, rate-of-change and climatology limits |
+| **E3** | Physical consistency | **Consistent multi-variable lie:** lower wave height, lower wind and raise pressure together, respecting the relationships between them |
+| **E4** | Noise fingerprint | **Realistic replay:** replay the same sensor's own past data, chosen to match season and time of day, so its noise character is authentic |
+| **E5** | Replay detection | **Perturbed replay:** add small noise to replayed data so it is not an exact duplicate |
+| **E6** | Neighbour comparison | **Coordination:** manipulate two or more neighbouring sensors consistently |
+| **E7** | Satellite reference | **Coverage gaps:** inject between satellite passes, or within the reference product's own uncertainty |
+| **E8** | Learned model | **Baseline poisoning:** be present while the detector is learning what normal looks like |
+| **E9** | Operators | **Fault mimicry and alarm fatigue:** make the manipulation look like an ordinary sensor fault, or provoke so many alarms that they are ignored |
+| **E10** | Everything | **White-box optimisation:** search for the largest hazard-relevant change that keeps every detector score under its threshold |
+
+E10 gives the most useful number in the whole evaluation: **how much can a fully informed attacker move the reported sea state without being caught?** If the answer is "less than the gap between hazard levels", the defence works in the sense that matters.
 
 ## Controls
 
-| Attack | L1 provenance | L1b heartbeat + chain | L2 signal detector | L3 semantic | Outcome |
-|---|---|---|---|---|---|
-| A1 forged injection | **Prevents** (bad signature) | Detects the missing genuine message | **Detects** second transmitter | — | Prevented and detected |
-| A2 false alarm | **Prevents** | — | **Detects** | Detects if implausible | Prevented and detected |
-| A3 modification | **Prevents** | — | Blind | — | Prevented |
-| A4 replay | **Prevents** (sequence, expiry) | — | Detects if via RF | — | Prevented |
-| A5 suppression | — | **Detects** within the heartbeat timeout | **Detects** jamming | — | Detected, not prevented |
-| A6 delay / reorder | Detects reorder (sequence, chain) | **Detects** gaps | Blind | Detects stale content | Detected |
-| A7 downgrade | **Prevents** (unsigned is never TRUSTED) | — | Blind | — | Prevented |
-| A8 key compromise | Limited by short key validity and rotation | — | Detects only if injected by RF | **Detects** implausible content | Partially mitigated |
-| A9 rollback | Atomic persistent state | Chain mismatch | — | — | Mitigated |
+| Attack | L1 provenance | L2 single-sensor analysis | L3 cross-source consistency | Outcome |
+|---|---|---|---|---|
+| F1 bias | Prevents at P2, P3 | Detects a step; weak on a small bias | **Detects** disagreement | Prevented in transit; detected at the sensor |
+| F2 scaling | Prevents at P2, P3 | Detects broken physics between variables | **Detects** | Prevented / detected |
+| F3 ramp | Prevents at P2, P3 | Weak by design of the attack | **Detects** once the offset exceeds reference uncertainty | Detected late; bounded |
+| F4 freeze | — | **Detects** zero variance | Detects | Detected |
+| F5 replay | **Prevents** at P2, P3 (sequence, chain) | Detects exact or near duplicates; weak on a careful replay | **Detects** — calm contradicts every witness | Prevented in transit; detected at the sensor |
+| F6 fabrication | Prevents at P2, P3 | Detects unphysical onset | **Detects** | Prevented / detected |
+| F7 noise, spikes | Prevents at P2, P3 | **Detects** | — | Detected |
+| F8 suppression | **Detects** (cadence, chain gap) | — | Substitutes from references | Detected, not prevented |
+| F9 delay | **Detects** (time versus arrival, sequence) | — | Detects lag against references | Detected |
+| F10 coordinated | Prevents at P2, P3 | Each sensor still checked alone | Neighbour check defeated; **satellite reference** still holds | Partially mitigated |
+| F11 stripping | **Prevents** (unsigned is never accepted) | — | — | Prevented |
+| F12 key compromise | Defeated; limited by revocation | Applies unchanged | **Applies unchanged** | Detected by content |
 
 What each layer adds beyond the others:
 
-- **Signatures alone** stop every forgery but say nothing about suppression, say nothing when a key is stolen, and give no warning that someone is actively transmitting at the vessel.
-- **Signal detection alone** cannot stop a byte-level insider and can be evaded by a careful transmitter.
-- **Semantic checks alone** cannot stop a plausible lie.
+- **Signatures alone** close the telemetry and the pipeline completely, and do nothing at the sensor.
+- **Single-sensor analysis alone** catches clumsy manipulation and ordinary faults, and is evaded by anything slow and self-consistent.
+- **Cross-source consistency alone** catches a lying sensor regardless of how the lie was made, but is only as sharp as the references are dense and accurate.
 
 The layers fail in different places, which is the argument for having all three.
 
 ## Residual risk — stated honestly
 
-- **Availability cannot be guaranteed.** A jammer denies service. We convert silent denial into detected denial; we do not restore the link.
-- **A compromised origin signs lies.** If the hazard service itself or the root key is compromised, provenance verifies a false alert. Only the semantic layer and independent sources help.
-- **Plausible, validly signed lies** (A8 + E8) pass every layer until the key is revoked.
-- **A perfect mimic through the transponder** (E4 with E2) may defeat the signal detector. Signatures still hold.
-- **Time manipulation.** If the vessel's clock is pushed far off, expiry checks weaken. Sequence numbers and the hash chain do not depend on time.
-- **Human factors.** A crew that ignores a DEGRADED indication is outside what the system controls; the interface must make the indication hard to miss and rare enough to be believed.
+- **Small, slow, consistent manipulation inside reference uncertainty is undetectable.** The defence bounds how far an attacker can move the picture; it does not make the bound zero. The evaluation measures the bound.
+- **Coordinated compromise of most sensors in a region** together with gaps in satellite coverage defeats cross-checking.
+- **A sensor in an isolated location** with no neighbours and sparse satellite coverage is protected only by L1 and L2.
+- **Attacks and faults look alike.** The system detects that a reading is wrong, not why. Attribution is left to the operator; the response is the same either way.
+- **Availability cannot be guaranteed.** Suppression is detected and compensated, not prevented.
+- **A compromised hazard service** signs false alerts regardless of the inputs. Out of scope here; the provenance record at least makes it auditable.
 
 ## Out of scope
 
-Attacks on the EO sensor or satellite platform itself; navigation-signal spoofing as an attack in its own right; confidentiality; physical attacks on the vessel; attacks on the return link from vessel to shore.
+Attacks on satellites or their data; attacks on the alert delivery link to the vessel (the Track 1 problem — the alert is signed, and that is all we claim); confidentiality; denial of service against the hazard service itself.
 
 ## Evidence the threat is real
 
 Candidate references for the report. **Verify every title, author list, venue and year against the original before citing.**
 
-- Pavur et al., "A Tale of Sea and Sky: On the Security of Maritime VSAT Communications", IEEE Symposium on Security and Privacy, 2020 — passive interception of maritime VSAT with low-cost equipment. Supports the reconnaissance step of P1.
-- Bisping et al., "Wireless Signal Injection Attacks on VSAT Satellite Modems", USENIX Security, 2024 — injecting into the forward link of VSAT modems. Supports A1 and A2.
-- Santamarta, "Last Call for SATCOM Security", Black Hat USA, 2018, and the earlier "A Wake-up Call for SATCOM Security", 2014 — vulnerabilities in satellite terminals including maritime ones. Supports P2.
-- Willbold et al., "Space Odyssey: An Experimental Software Security Analysis of Satellites", IEEE Symposium on Security and Privacy, 2023 — firmware-level compromise in the space segment.
-- The February 2022 KA-SAT incident, in which satellite modems were disabled at scale. Supports the realism of ground-segment and terminal compromise.
-- Smailes et al., "Watch This Space: Securing Satellite Communication through Resilient Transmitter Fingerprinting", ACM CCS, 2023 — identifying satellite transmitters from signal characteristics. Supports the L2 approach.
+- Liu, Ning and Reiter, "False Data Injection Attacks against State Estimation in Electric Power Grids", ACM CCS, 2009 — the foundational result that coordinated false data can pass residual-based checks. Supports F10 and E10.
+- The Stuxnet case — recorded normal sensor readings were replayed to operators while the physical process was being driven out of bounds. Supports F5.
+- Balduzzi, Pasta and Wilhoit, "A Security Evaluation of AIS Automated Identification System", ACSAC, 2014 — false maritime position and safety data injected with low-cost equipment. Supports the maritime relevance.
+- Published work on sensor-level physical signal injection (acoustic attacks on accelerometers, electromagnetic injection into analogue sensor lines). Supports P1a.
+- Operational quality-control standards for real-time ocean data, such as the IOOS QARTOD manuals — evidence that implausible data is a recognised operational problem and a source of accepted test definitions for L2.
 - Public reporting and agency advisories on navigation interference affecting shipping — context for why crews already face untrustworthy signals.

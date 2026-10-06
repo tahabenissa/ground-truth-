@@ -1,10 +1,10 @@
 # 05 — Evaluation plan
 
-Covers **standard scenario & evasion (20 pts)** and the evaluation half of **detector design & evaluation (20 pts)**, plus the five metrics the brief requires.
+Track 2 — False-Data Injection, in-situ sensing. Covers **standard scenario & evasion (20 pts)** and the evaluation half of **detector design & evaluation (20 pts)**, plus the five metrics the brief requires.
 
 ## The claim we are testing
 
-> With the defence, a false or suppressed hazard alert does not reach the crew as trusted information; without it, it does. The defence costs little, rarely cries wolf, and still holds against an attacker who knows how it works — up to limits we state.
+> With the defence, falsified sensor data does not turn into a wrong hazard alert; without it, it does. The defence costs little, does not mistake real storms for attacks, and bounds how far even a fully informed attacker can move the reported sea state.
 
 Every experiment below supports or bounds one part of that sentence.
 
@@ -12,43 +12,53 @@ Every experiment below supports or bounds one part of that sentence.
 
 ### Official reference datasets
 
-**Not yet known.** The brief requires them for the standard scenario and does not list them. Until the organizers answer, the pipeline is built so that a dataset is a loader plus a config entry, and nothing else depends on which one it is.
+**Not yet known.** The brief requires them for the standard scenario and does not list them. Until the organizers answer, the pipeline is built so that a dataset is a loader plus a config entry.
 
 ### Candidate authentic public data for our own scenarios
 
-To be confirmed against the official list. Check each licence and record the exact version and date range used.
+To be confirmed against the official list. Check each licence and record the exact stations, versions and date ranges used.
 
 | Role | Candidate | Why |
 |---|---|---|
-| Storm hazard | IBTrACS tropical-cyclone best tracks (NOAA) | Satellite-derived position and intensity over time; ideal for kinematic plausibility limits |
-| Sea-state hazard | Copernicus Marine Service wave analysis and forecast (significant wave height) | Assimilates satellite altimetry; directly drives routing decisions; covers the Mediterranean |
-| Surface wind | Scatterometer ocean-wind products (for example ASCAT) | A pure remote-sensing observation of the hazard |
-| Vessel positions | Public AIS archives | Realistic tracks to decide which vessel receives which alert |
-| Case study | A documented Mediterranean storm, for example Storm Daniel (September 2023) or Medicane Ianos (September 2020) | A real, regionally relevant event to anchor the demo |
+| In-situ, primary | Moored-buoy standard meteorological records from the US National Data Buoy Center | Long public archives, many stations, waves + wind + pressure + temperature in one record, dense arrays for neighbour tests |
+| In-situ, regional | Copernicus Marine in-situ products for the Mediterranean | Regional relevance |
+| Satellite waves | Along-track altimeter significant wave height (Copernicus Marine multi-mission product) | Independent of the buoys |
+| Satellite wind | Scatterometer ocean-surface wind (for example ASCAT) | Independent of the buoys |
+| Continuous reference | ERA5 reanalysis waves, wind and pressure | Always available; fills the time between satellite passes |
+| Provider QC flags | Flags shipped with the in-situ data | To label genuine sensor faults in the "clean" data |
+| Case study | A documented storm that passed through a buoy array | A real extreme event for the false-alarm test and for the demo |
 
-The radio channel is simulated; the content travelling through it is real. If a suitable public IQ recording of a satellite downlink is available, it is used to sanity-check that the clean-channel feature distributions are realistic.
+### What "clean" means
+
+Real records contain genuine faults. Before injecting anything:
+
+- periods flagged by the provider are labelled **fault**, not clean and not attack;
+- the detector's behaviour on real faults is reported separately — flagging them is correct behaviour, but it is not an attack detection;
+- storm periods are labelled from the reference data so false alarms can be measured on them specifically.
 
 ### Splits
 
 | Set | Content | Used for |
 |---|---|---|
-| Train | Clean frames only | Fitting baselines and the one-class model |
-| Validation | Clean frames + attacks with one parameter range | Choosing thresholds and *k-of-n* |
-| Test | Clean frames + attacks with **different** parameter ranges and seeds | Every reported number |
-| Held-out | An attack **type** absent from validation | Generalisation claim |
+| Train | Clean data, earlier years, a subset of stations | Fitting filters, regressions, baselines and the one-class model |
+| Validation | A later period + injections with one parameter range | Choosing thresholds and *k-of-n* |
+| Test | A still later period **including at least one real storm** + injections with different parameter ranges and seeds | Every reported number |
+| Held-out station | A station absent from training | Does it transfer to a sensor it never saw? |
+| Held-out injection | An injection **type** absent from validation | Generalisation claim |
 
-Different time periods of the EO data and different random seeds for each set. Thresholds are frozen before the test set is touched.
+Splits are by time, never random: neighbouring readings are highly correlated and a random split leaks. Thresholds are frozen before the test set is touched.
 
 ## Configurations compared
 
 | ID | Configuration | Purpose |
 |---|---|---|
-| **C0** | No security | The "without" baseline: what the crew sees today |
-| **C1** | Provenance only (L1 + heartbeat) | What cryptography alone achieves |
-| **C2** | Signal detector only (L2) | What a legacy terminal with no keys can achieve |
-| **C3** | Full system (L1 + L2 + L3) | The proposal |
+| **C0** | No security | The "without" baseline |
+| **C1** | Standard quality control only | What operational practice already catches |
+| **C2** | Provenance only (L1) | What cryptography alone achieves |
+| **C3** | L1 + single-sensor analysis (L2) | Without independent witnesses |
+| **C4** | Full system (L1 + L2 + L3) | The proposal |
 
-Reporting C1 and C2 separately is what shows each layer earns its place.
+C1 matters: it is the fair baseline. Beating "nothing" is easy; the claim is that we beat what a careful operator already does. Reporting C2 and C3 separately shows each layer earns its place.
 
 ## Scenarios
 
@@ -56,37 +66,44 @@ Reporting C1 and C2 separately is what shows each layer earns its place.
 
 Run exactly as specified once known, with the official data and the official metric definitions. Reported first and separately in the report.
 
-### Attack suite
+### Injection suite
+
+Each run at all three attacker positions where it applies, because the same injection is *prevented* in transit and only *detected* at the sensor.
 
 | ID | Scenario | Attack | Varied parameters |
 |---|---|---|---|
-| S0 | Clean operation | none | Es/N0, fading depth, vessel motion — measures false alarms |
-| S1 | Forged "no danger" | A1 + A5 | Attacker-to-genuine power ratio, frequency and timing offset |
-| S2 | Fabricated hazard | A2 | Same |
-| S3 | Byte modification | A3 | Which field is changed |
-| S4 | Replay | A4 | Age of the replayed message; RF or byte level |
-| S5 | Suppression | A5 | Jamming power; silent drop |
-| S6 | Delay and reorder | A6 | Delay length |
-| S7 | Signature stripping | A7 | — |
-| S8 | Stolen issuer key | A8 | Plausible vs implausible content |
+| S0 | Clean operation, calm and storm | none | Period, station — measures false alarms |
+| S1 | Bias | F1 | Magnitude, variable, sign |
+| S2 | Scaling | F2 | Factor, variable |
+| S3 | Ramp | F3 | Slope, final offset |
+| S4 | Freeze | F4 | Duration |
+| S5 | **Storm masking by replay** | F5 | Source period of the replay, variables replayed |
+| S6 | Fabricated storm | F6 | Peak, rise time |
+| S7 | Noise and spikes | F7 | Level, rate |
+| S8 | Suppression | F8 | Duration, timing relative to the storm |
+| S9 | Delay | F9 | Delay length |
+| S10 | Coordinated | F10 | Number of sensors compromised |
+| S11 | Provenance stripping | F11 | — |
+| S12 | Sensor key compromise | F12 | Combined with S1–S6 |
 
-Sweep Es/N0 over the realistic operating range and run each point over many seeds.
+S5 is the headline scenario: it is the original "no danger" idea expressed as a Track 2 attack.
 
 ### Evasion suite
 
 | ID | Evasion | Question answered |
 |---|---|---|
-| V1 | Power matching (E1) | At what attacker-to-genuine power ratio does detection fall below a useful level? And at that ratio, does the attack still succeed in capturing the receiver? |
-| V2 | Impairment mimicry (E2) | How closely must the attacker match frequency, timing and level? |
-| V3 | Low and slow (E3) | Does a gradual ramp drag the baseline along? With and without baseline freezing |
-| V4 | Through the transponder (E4) | What remains detectable when downlink characteristics are shared? |
-| V5 | Baseline poisoning (E5) | Effect of an attacker present during training |
-| V6 | In-window replay (E6) | Is there any window in which a replay is accepted? |
-| V7 | Heartbeat replay (E7) | Can suppression be hidden? |
-| V8 | Plausible lie with stolen key (E8) | Confirms the stated residual risk |
-| V9 | White-box attacker | Attacker tunes parameters against the actual thresholds |
+| V1 | Slow ramp (E1) | How slow must a drift be to pass, and how long does it then take to reach a hazard-relevant offset? |
+| V2 | Stay in bounds (E2) | What does quality control alone miss? |
+| V3 | Consistent multi-variable lie (E3) | What remains detectable when the physics is respected? |
+| V4 | Realistic replay (E4) | Replay matched in season and time of day |
+| V5 | Perturbed replay (E5) | How much added noise defeats similarity matching? |
+| V6 | Coordination (E6) | Detection versus number of compromised neighbours |
+| V7 | Coverage gaps (E7) | Detection with satellite reference available versus model-only |
+| V8 | Baseline poisoning (E8) | Effect of injections present in the training period |
+| V9 | Fault mimicry (E9) | Injection shaped like common sensor faults |
+| V10 | White-box optimisation (E10) | The largest undetected manipulation |
 
-The key plot for V1 and V2 is a **capture-versus-detection** curve: on one axis the probability the attacker's frame is the one decoded, on the other the probability the attack is flagged. The attacker wants high capture and low detection; the plot shows whether such a region exists and how small it is.
+The key result is the **stealth budget**: for each variable, the largest change a white-box attacker can sustain while keeping every detector under threshold, expressed in physical units and compared with the spacing between hazard levels. A defence with a stealth budget of a few tenths of a metre in wave height is useful even though it is not perfect; one with a budget of several metres is not.
 
 Evasion results are reported including the failures. A defence presented with no weak point is less convincing than one with a measured boundary.
 
@@ -96,96 +113,118 @@ Evasion results are reported including the failures. A defence presented with no
 
 | Metric | Definition |
 |---|---|
-| Detection rate (TPR) | Attacked frames flagged / attacked frames; also per attack type |
+| Detection rate (TPR) | Injected readings flagged / injected readings; per injection type and per position |
+| Episode detection rate | Injection episodes with at least one flag before they end |
 | Precision, F1 | At the chosen operating point |
 | ROC-AUC, PR-AUC | Threshold-free comparison of detectors S and M |
-| TPR at fixed FPR | Detection rate at 1 % and 0.1 % false-positive rate — more informative than AUC for a safety system |
-| **Attack success rate** | Fraction of attacks whose false content ends up displayed to the crew as TRUSTED. This is the headline number for C0 versus C3 |
-| Missed-alert rate | Fraction of genuine hazards the crew never sees as TRUSTED or DEGRADED |
+| TPR at fixed FPR | Detection rate at 1 % and 0.1 % false-positive rate |
+| **Wrong-alert rate** | Fraction of attack episodes in which the hazard level issued to the vessel differs from the level the true data would have produced. Headline number for C0 versus C4 |
+| Missed-hazard rate | Real hazard periods for which no alert of the right level was issued |
+| Estimate error under attack | Error of the sea-state estimate used for the alert, with and without the defence |
 
-Report at two levels: **frame level** (the detector) and **alert level** (what the crew experiences).
+Report at three levels: **reading**, **episode**, and **alert** (what the vessel experiences).
 
 ### False alarms
 
-- False-positive rate per frame on S0.
-- **False alerts per 24 hours** of clean operation at the configured heartbeat and traffic rate — the number an operator actually cares about.
-- Broken down by cause: fading, low SNR, vessel motion.
+- False-positive rate per reading on S0.
+- **False alarms per sensor per month.**
+- **False alarms during real storms**, reported as its own number. This is the test a naive anomaly detector fails.
+- False quarantines: clean sensors wrongly excluded, and for how long.
 - Second tie-break in Phase 2, so it gets its own table.
 
 ### Latency
 
 | Quantity | Measured as |
 |---|---|
-| Detection latency | Frames, and time at the configured symbol rate, from attack onset to first flag |
-| Suppression detection time | Time from the first dropped message to the DEGRADED state; bounded by the heartbeat period plus margin |
-| Processing latency | Wall-clock time added per frame by feature extraction, detection and verification |
-| End-to-end alert delay | Origin signing to crew display, with and without the defence |
+| Detection latency | Readings, and minutes at the sensor's cadence, from injection onset to first flag and to quarantine |
+| Margin to harm | Detection latency compared with the time the injection needs to change the hazard level |
+| Suppression detection time | From first missing reading to the silent state |
+| Processing time | Wall-clock time per reading for verification, residuals and detection |
+
+Sensor cadence sets a floor: a detector cannot react faster than readings arrive. State the cadence beside every latency number.
 
 ### Memory
 
-- Peak resident memory of the vessel-side process, with and without the defence.
-- Size on disk of the trained model and the stored baselines.
-- Persistent state on the vessel in bytes.
+- Peak resident memory of the pipeline, with and without the defence.
+- Persistent state per sensor in bytes.
+- Size on disk of models and baselines.
 
 ### Security overhead
 
-- Bytes added per alert (envelope, signature, provenance fields) as an absolute number and as a share of the message.
-- Heartbeat traffic in bits per second and as a share of an assumed link capacity.
-- Sign time at the origin, verify time at the vessel.
-- CPU time per frame for the defence relative to the bare receiver.
+- Bytes added per reading in full and compact modes, as an absolute number and relative to the payload.
+- Sign time on the sensor side, verify time at the gateway.
+- For compact mode: overhead versus tamper-detection delay as batch size changes.
+- CPU time per reading for the whole defence relative to plain ingestion.
 
 ### Statistical rigour
 
-- Every rate with a confidence interval (Wilson for proportions, bootstrap for AUC).
-- Several independent seeds per configuration; report mean and spread.
-- State the number of frames behind every figure.
+- Every rate with a confidence interval (Wilson for proportions, bootstrap for AUC). Use a block bootstrap, because readings are correlated in time.
+- Several seeds for injection placement and parameters; report mean and spread.
+- State the number of readings, episodes and stations behind every figure.
 - State the hardware (CPU model, RAM, OS) and software versions.
 
 ## Result tables to fill
 
 Headline table, alert level:
 
-| Scenario | C0 attack success | C1 | C2 | C3 | C3 detection latency |
-|---|---|---|---|---|---|
-| S1 forged "no danger" | | | | | |
-| S2 fabricated hazard | | | | | |
-| S3 modification | | | | | |
-| S4 replay | | | | | |
-| S5 suppression | | | | | |
-| S6 delay / reorder | | | | | |
-| S7 signature stripping | | | | | |
-| S8 stolen key | | | | | |
-
-Detector comparison, frame level, on the test set:
-
-| Detector | ROC-AUC | TPR @ 1 % FPR | TPR @ 0.1 % FPR | Held-out attack TPR | Time per frame | Memory |
+| Scenario | C0 wrong alerts | C1 | C2 | C3 | C4 | C4 detection latency |
 |---|---|---|---|---|---|---|
-| S statistical | | | | | | |
-| M one-class | | | | | | |
-| Supervised reference | | | | | | |
+| S1 bias | | | | | | |
+| S2 scaling | | | | | | |
+| S3 ramp | | | | | | |
+| S4 freeze | | | | | | |
+| S5 storm masking by replay | | | | | | |
+| S6 fabricated storm | | | | | | |
+| S7 noise and spikes | | | | | | |
+| S8 suppression | | | | | | |
+| S9 delay | | | | | | |
+| S10 coordinated | | | | | | |
+| S11 provenance stripping | | | | | | |
+| S12 key compromise | | | | | | |
+
+Detector comparison, reading level, on the test set:
+
+| Detector | ROC-AUC | TPR @ 1 % FPR | TPR @ 0.1 % FPR | Held-out injection TPR | Held-out station TPR | FPR in storms | Time per reading | Memory |
+|---|---|---|---|---|---|---|---|---|
+| Quality control only | | | | | | | | |
+| S statistical | | | | | | | | |
+| M one-class | | | | | | | | |
+| Supervised reference | | | | | | | | |
+
+Ablation, which residual groups matter:
+
+| Residuals used | TPR @ 1 % FPR | FPR in storms |
+|---|---|---|
+| Temporal only | | |
+| + physical | | |
+| + fingerprint | | |
+| + spatial | | |
+| + cross-source (all) | | |
 
 Cost table:
 
-| Component | Bytes per alert | Time | Peak memory |
+| Component | Bytes per reading | Time per reading | Memory |
 |---|---|---|---|
-| Envelope + signature | | | |
-| Heartbeat | | | |
-| Feature extraction | | | |
+| Record + signature, full mode | | | |
+| Record + signature, compact mode | | | |
+| Quality control | | | |
+| Residual generation | | | |
 | Detector S | | | |
 | Detector M | | | |
-| Total vs bare receiver | | | |
+| Total vs plain ingestion | | | |
 
 ## Figures for the report
 
 1. System architecture.
-2. Bit-error rate versus Es/N0 against theory (receiver validation).
-3. Feature distributions, clean versus attacked, for the three or four most discriminative features.
-4. Residual-power feature over time through an overshadowing attack.
-5. ROC curves, detectors S and M, per attack type.
-6. Capture-versus-detection curve under power matching and mimicry.
-7. Attack success rate, C0 to C3, per scenario.
-8. Timeline of one attack as the crew sees it, without and with the defence.
-9. False alerts per day versus detection rate as the threshold moves.
+2. Map of stations and reference coverage for the case study.
+3. Residuals on clean data, calm versus real storm (the validation gate).
+4. One storm-masking attack over time: true data, injected data, each residual, the verdict.
+5. Residual distributions, clean versus injected, for the most discriminative residuals.
+6. ROC curves, quality control versus detector S versus detector M.
+7. Wrong-alert rate, C0 to C4, per scenario.
+8. Stealth budget per variable against hazard-level spacing.
+9. Detection versus number of coordinated sensors, with and without the satellite reference.
+10. Overhead versus tamper-detection delay for compact-mode batch size.
 
 ## Reproducibility
 
@@ -193,4 +232,4 @@ Cost table:
 - Each experiment is a YAML file under `scenarios/`; the report cites the file name beside each result.
 - Seeds fixed and recorded; dependency versions pinned.
 - Data fetched by script with checksum verification; nothing large committed.
-- A reduced "quick" mode finishes in a few minutes for reviewers; the full mode reproduces the report numbers.
+- A reduced "quick" mode on one station and a short period finishes in a few minutes for reviewers; the full mode reproduces the report numbers.

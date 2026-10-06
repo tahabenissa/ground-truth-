@@ -14,9 +14,11 @@ The prototype must combine three kinds of expertise: remote sensing, signal/imag
 
 | Track | Segment | Our choice |
 |---|---|---|
-| 1 — Secure Ground-Link Testbed | ground link | **Yes** |
-| 2 — False-Data Injection | in-situ sensing | no |
+| 1 — Secure Ground-Link Testbed | ground link | no (first plan, dropped) |
+| 2 — False-Data Injection | in-situ sensing | **Yes** |
 | 3 — Trust the Pixel | imagery | no |
+
+The brief says nothing more about each track than its title and segment. **[ours]** We read Track 2 as: measurements from sensors in the field are falsified, and the team must prove origin and detect the falsification before it corrupts a decision.
 
 ## Six mandatory deliverables
 
@@ -99,7 +101,7 @@ Final score = 30 % × Phase 1 + 70 % × Phase 2.
 ## What the scoring tells us **[ours]**
 
 - **40 of 100 Phase 1 points are evaluation** (detector evaluation 20 + standard scenario & evasion 20). A beautiful design with thin measurements loses to a simple design with rigorous numbers.
-- **Evasion is scored explicitly, twice,** and held-out attack/evasion is the first tie-break in Phase 2. The detector must be judged against an attacker who knows it exists, and it must generalise to attacks it was not tuned on. This pushes us toward one-class / anomaly methods trained on clean traffic rather than a classifier trained on our own attack samples.
+- **Evasion is scored explicitly, twice,** and held-out attack/evasion is the first tie-break in Phase 2. The detector must be judged against an attacker who knows it exists, and it must generalise to injections it was not tuned on. This pushes us toward one-class / anomaly methods trained on clean sensor data rather than a classifier trained on our own injected samples.
 - **False-alarm rate is the second tie-break.** Report it prominently and pick operating points deliberately.
 - **Feasibility and local execution are worth 10 points.** Everything must run on a laptop, CPU only, from one command.
 
@@ -107,8 +109,8 @@ Final score = 30 % × Phase 1 + 70 % × Phase 2.
 
 These are open and must be obtained from the organizers or the infosession material:
 
-1. The list of **official reference datasets** for Track 1.
-2. The definition of the **common standard scenario** (which attack, which parameters, which metrics, which split).
+1. The list of **official reference datasets** for Track 2.
+2. The definition of the **common standard scenario** (which injection, which parameters, which metrics, which split).
 3. Report format: page limit, template, language, file type.
 4. How the repository is submitted so anonymity holds (link to an anonymous account, archive upload, or something else).
-5. Whether Track 1 intends a specific link (for example an EO satellite downlink to a ground station) and whether a dissemination link to a maritime terminal is in scope.
+5. Whether Track 2 intends a specific kind of in-situ sensor (for example weather stations, soil moisture or river gauges) and whether ocean buoys are in scope.
