@@ -1,121 +1,126 @@
 # 02 — Architecture
 
+Track 2 — False-Data Injection, in-situ sensing.
+
 ## Design principles
 
-1. **Prevent first, detect second.** Cryptographic provenance stops forgery outright. Signal-level and semantic detection cover what cryptography cannot: suppression, a compromised key or hub, and early warning that someone is transmitting at the terminal.
-2. **Silence is not safety.** The absence of an alert must be as verifiable as an alert. A signed heartbeat makes suppression visible.
-3. **Unverified information may raise caution, never lower it.** A message that fails verification can never cancel or downgrade a hazard already accepted.
-4. **Everything runs on a laptop.** Python, CPU only, software-emulated trust anchor, no radio hardware.
-5. **Link-agnostic core.** The protected object is an EO-derived product; the link is a pluggable module. If the official standard scenario specifies a different link, only the `phy` and `scenarios` modules change.
+1. **Prevent what can be prevented, detect the rest.** Signing each reading at the sensor stops falsification in transit and in the pipeline. It cannot stop a sensor that is itself compromised or physically deceived — that sensor signs false data with a valid key. Detection exists for that case.
+2. **Never trust a sensor alone.** Each reading is checked against the sensor's own history, the physics linking its variables, neighbouring sensors, and satellite observations.
+3. **A real storm is not an anomaly.** Extreme readings are accepted when independent witnesses agree. The detector looks for *disagreement*, not for *extremes*.
+4. **Suspect data may raise caution, never lower it.** A reading that fails any check can never be the reason a hazard is cancelled or downgraded.
+5. **Silence is not safety.** A sensor that stops reporting is treated as degraded, not as calm.
+6. **Everything runs on a laptop.** Python, CPU only, software-emulated trust anchor, no hardware.
+7. **Dataset-agnostic core.** A dataset is a loader plus a config entry. If the official reference data is a different kind of in-situ sensor, only the `data` module and the physics rules change.
 
 ## System overview
 
 ```mermaid
 flowchart LR
-    subgraph ORIGIN["Origin: hazard service (trusted)"]
-        EO["Authentic public EO data"]
-        GEN["Hazard product generator"]
-        PROV["Provenance builder"]
-        SIGN["Signer (emulated trust anchor)"]
-        EO --> GEN --> PROV --> SIGN
+    subgraph FIELD["Field: in-situ sensor node"]
+        TR["Transducers: waves, wind, pressure, temperature"]
+        LOG["Data logger"]
+        SE["Sensor key (emulated secure element)"]
+        TR --> LOG --> SE
     end
 
-    subgraph LINK["Ground link: emulated VSAT forward link (untrusted)"]
-        FRAME["Framing + CRC"]
-        MOD["Modulator"]
-        CHAN["Channel model"]
-        FRAME --> MOD --> CHAN
+    subgraph TEL["Telemetry (untrusted)"]
+        LINK["Satellite telemetry link"]
+        GW["Provider gateway"]
+        LINK --> GW
     end
 
-    subgraph ATT["Attacker (controlled test harness)"]
-        INJ["Inject / overshadow"]
-        REP["Replay"]
-        SUP["Suppress"]
-        HUB["Compromised hub or terminal"]
+    subgraph SVC["Hazard service (defended)"]
+        VER["L1 Provenance verifier"]
+        PRE["Pre-processing and quality control"]
+        RES["Residual generator"]
+        DS["Detector S: statistical"]
+        DM["Detector M: learned"]
+        FUS["Fusion"]
+        POL["Response policy"]
+        HAZ["Hazard product generator"]
+        LEDGER["Tamper-evident ledger"]
+        VER --> PRE --> RES
+        RES --> DS --> FUS
+        RES --> DM --> FUS
+        VER --> FUS
+        FUS --> POL --> HAZ
+        POL --> LEDGER
     end
 
-    subgraph VESSEL["Vessel terminal (defended)"]
-        RX["Receiver: sync, demod, decode"]
-        FEAT["Signal feature extractor"]
-        VER["Provenance verifier"]
-        PHYD["Signal anomaly detector"]
-        SEM["Semantic plausibility check"]
-        FUSE["Trust fusion"]
-        RESP["Response policy"]
-        LOG["Tamper-evident log"]
-        UI["Bridge display"]
-        RX --> VER
-        RX --> FEAT --> PHYD
-        VER --> SEM
-        VER --> FUSE
-        PHYD --> FUSE
-        SEM --> FUSE
-        FUSE --> RESP --> UI
-        RESP --> LOG
+    subgraph REF["Independent references"]
+        NB["Neighbouring sensors"]
+        EO["Satellite observations and model fields"]
     end
 
-    SIGN --> FRAME
-    CHAN --> RX
-    INJ -.-> CHAN
-    REP -.-> CHAN
-    SUP -.-> CHAN
-    HUB -.-> FRAME
+    subgraph SHIP["Consumer"]
+        ALERT["Signed alert with provenance"]
+        BRIDGE["Vessel bridge"]
+        ALERT --> BRIDGE
+    end
+
+    SE --> LINK
+    GW --> VER
+    NB --> RES
+    EO --> RES
+    HAZ --> ALERT
+
+    A1(["P1: at the sensor"]) -.-> TR
+    A2(["P2: on the telemetry"]) -.-> LINK
+    A3(["P3: in the pipeline"]) -.-> GW
 ```
 
 The same picture in plain text:
 
 ```
- EO data ─► hazard product ─► provenance + signature ─► framing ─► modulation ─► channel ─► receiver
-                                     ▲                                 ▲            ▲           │
-                                trust anchor                      compromised    RF attacker    ├─► IQ features ─► signal detector ─┐
-                               (root key, offline)                 hub/terminal  (inject,       │                                   ├─► fusion ─► response ─► crew
-                                                                                  replay,       └─► bits ─► verifier ─► semantic ───┘              └─► log
-                                                                                  suppress)
+ transducers ─► logger ─► sign ─► satellite telemetry ─► gateway ─► verify ─► QC ─► residuals ─► detectors ─► fusion ─► policy ─► hazard product ─► signed alert ─► vessel
+      ▲                               ▲                     ▲                          ▲
+   P1: physical or              P2: inject, replay,    P3: modify stored         neighbours +
+   firmware compromise          modify, drop           or forwarded data         satellite reference
 ```
 
-## One alert, end to end
+## One reading, end to end
 
 ```mermaid
 sequenceDiagram
-    participant O as Origin
-    participant L as Link
+    participant S as Buoy
+    participant T as Telemetry
     participant A as Attacker
+    participant H as Hazard service
+    participant R as References
     participant V as Vessel
-    participant C as Crew
 
-    Note over O,V: Provisioning (once, out of band): vessel stores root public key
-    O->>L: Heartbeat #41 (signed, state = no hazard)
-    L->>V: Heartbeat #41
-    V->>V: verify, store seq and hash
-    O->>L: Alert #42 (signed, storm, links to hash of #41)
-    A-->>L: Overshadow with forged "no danger"
-    L->>V: Forged frame (stronger) + genuine frame (underneath)
-    V->>V: signal detector flags power and offset jump
-    V->>V: verifier rejects (bad signature)
-    V->>C: "Untrusted message blocked. Link under attack."
-    Note over V: Expected #42 missing, heartbeat timer running
-    V->>C: "Alert stream interrupted. Treat as degraded."
-    O->>L: Alert #42 retransmission
-    L->>V: Alert #42
-    V->>V: verify OK, chain OK, plausible
-    V->>C: "VERIFIED: severe storm. Change route."
+    Note over S,H: Enrolment (once): sensor public key registered and signed by the root
+    S->>T: Reading #1041 signed (waves 5.8 m, wind 24 m/s, pressure falling)
+    A-->>T: Replace with replayed calm reading from last week
+    T->>H: Replayed reading
+    H->>H: L1: sequence number already seen -> REJECT
+    Note over H: Expected #1041 missing -> sensor marked SUSPECT
+    R->>H: Neighbour buoys and satellite pass show rough sea
+    H->>H: Hazard computed from trusted sources only
+    H->>V: Signed alert: severe sea state. Confidence DEGRADED (one sensor under attack)
+    Note over A,H: Variant: attacker controls the buoy firmware and signs false calm data
+    S->>H: Reading #1042 validly signed, waves 0.9 m
+    H->>H: L1 pass. L2: impossible drop. L3: contradicts neighbours and satellite
+    H->>H: Sensor QUARANTINED, reading excluded
+    H->>V: Alert unchanged. Hazard stays in force
 ```
 
 ## Modules
 
 | Module | Responsibility | Input | Output |
 |---|---|---|---|
-| `data` | Load authentic EO data; cache; checksum | Dataset files | Gridded or track data with source hash |
-| `alert` | Turn EO data into hazard bulletins for a vessel position; encode and decode | EO data, vessel track | Alert payload |
-| `trust` | Key hierarchy, signing, verification, hash chain, replay state | Payload, keys | Signed envelope / verdict |
-| `phy` | Framing, modulation, channel, receiver | Bytes | IQ samples / bytes + sync metadata |
-| `attacks` | Attack and evasion implementations, parameterised | Clean IQ or bytes, config | Attacked IQ or bytes + ground-truth labels |
-| `features` | Per-frame signal features from IQ | IQ + sync metadata | Feature vector |
-| `detect` | Statistical detector, learned detector, semantic checker, fusion | Features, verdicts | Trust level + score + reason |
-| `response` | Policy engine, crew message, log | Trust level | Action, log entry |
-| `eval` | Scenario runner, metrics, figures, resource measurement | Scenario config | Tables and plots |
+| `data` | Load authentic in-situ records and reference data; checksum; station metadata | Dataset files | Time-indexed tables per station; reference fields |
+| `sensor` | Emulate a sensor node: replay authentic readings in time order, sign them | Station record, sensor key | Signed reading records |
+| `trust` | Root and sensor keys, enrolment, signing, verification, hash chain, replay state, ledger | Reading, keys | Signed record / verdict |
+| `transport` | Emulate telemetry at message level: loss, delay, reordering, batching | Records | Records as received |
+| `attacks` | Injection and evasion library, parameterised, at any of the three positions | Clean stream, config | Attacked stream + exact labels |
+| `processing` | Quality control, resampling, temporal model, all residuals | Verified readings, references | Residual vector per reading |
+| `detect` | Statistical detector, learned detector, fusion | Residuals, L1 verdict | Per-reading verdict + sensor state + reason |
+| `response` | Quarantine, substitution, policy, alert confidence | Verdicts | Accepted data set, actions |
+| `hazard` | Turn accepted data into a hazard level for an area; sign the alert | Accepted data | Signed alert with provenance |
+| `eval` | Scenario runner, metrics, resource measurement, figures | Scenario config | Tables and plots |
 
-Each module exposes plain functions over NumPy arrays or dataclasses, so any stage can be tested alone and attacks can be inserted at any boundary.
+Each module exposes plain functions over tables and arrays, so any stage can be tested alone and an injection can be inserted at any boundary.
 
 ## Trust anchor and provenance
 
@@ -123,92 +128,111 @@ Each module exposes plain functions over NumPy arrays or dataclasses, so any sta
 
 ```mermaid
 flowchart TD
-    ROOT["Root key (Ed25519), offline, emulated HSM"]
-    ISS["Issuer key, short-lived, held by the hazard service"]
-    ENV["Signed alert or heartbeat"]
-    PIN["Root public key pinned in the vessel at provisioning"]
-    ROOT -- "signs issuer certificate (key id, validity window)" --> ISS
-    ISS -- "signs" --> ENV
-    PIN -. "verifies certificate, then envelope" .-> ENV
+    ROOT["Root key (Ed25519), offline, held by the network operator"]
+    SK["Sensor key, one per buoy, in an emulated secure element"]
+    HK["Hazard-service key"]
+    REC["Signed reading"]
+    AL["Signed alert"]
+    ROOT -- "signs enrolment certificate (sensor id, location, validity)" --> SK
+    ROOT -- "signs service certificate" --> HK
+    SK -- "signs" --> REC
+    HK -- "signs" --> AL
+    REC -. "hash referenced in" .-> AL
 ```
 
-- **Root of trust:** an Ed25519 root key pair. The private key stays offline; in the prototype it is a file-backed keystore behind a small `TrustAnchor` interface that only exposes `sign` and `public_key`, never the private key. That interface is what a hardware security module or secure element would implement in a real deployment.
-- **Issuer key:** signs daily traffic and carries a validity window, so it can be rotated and a stolen issuer key expires.
-- **Vessel:** stores only the root public key (32 bytes) plus small persistent state. No secrets on the vessel means nothing to steal from a terminal.
-- **Why signatures and not a shared-key MAC:** the forward link is a broadcast to many vessels. With a shared key, any compromised terminal could forge alerts for the whole fleet.
+- **Root of trust:** an offline Ed25519 root key held by the network operator. It only signs certificates.
+- **Sensor identity:** each sensor has its own key pair generated on the device; the private key never leaves it. In the prototype this is a file-backed keystore behind a small `SecureElement` interface exposing only `sign` and `public_key` — the interface a hardware secure element would implement.
+- **Enrolment:** the root signs a certificate binding the sensor's public key to its identifier, deployment position and validity window. The hazard service keeps a registry of enrolled sensors.
+- **Revocation:** a sensor judged compromised is removed from the registry; its later readings are rejected at L1.
+- **Why one key per sensor:** compromising one buoy must not let the attacker speak for any other. It also means every false reading is attributable to a specific device.
 
-### Signed envelope
+### Signed reading record
 
 | Field | Size | Purpose |
 |---|---|---|
 | `version` | 1 B | Format evolution |
-| `type` | 1 B | Alert, update, cancel, heartbeat |
-| `key_id` | 4 B | Which issuer key signed this |
-| `seq` | 8 B | Strictly increasing counter — ordering and replay protection |
-| `issued_at` | 8 B | Origin time |
-| `valid_until` | 8 B | Expiry — bounds how long a replay could matter |
-| `prev_hash` | 32 B | SHA-256 of the previous envelope — hash chain, detects gaps and reordering |
+| `type` | 1 B | Reading, status, heartbeat |
+| `sensor_id` | 4 B | Which sensor |
+| `key_id` | 2 B | Which sensor key (rotation) |
+| `seq` | 4 B | Strictly increasing counter — ordering and replay protection |
+| `t_obs` | 8 B | Observation time at the sensor |
+| `prev_hash` | 32 B | SHA-256 of the previous record — hash chain, detects gaps, reordering and history rewriting |
 | `payload_len` | 2 B | |
-| `payload` | variable | Hazard content and provenance record |
+| `payload` | variable | Measured values, fixed-point encoded, plus sensor status flags |
 | `signature` | 64 B | Ed25519 over every field above |
 
-Fixed envelope size is 128 bytes per message before the payload's provenance fields. The measured value, including the certificate when it is sent, goes in the report.
+Fixed overhead is **118 bytes per record**. That is large next to a payload of a few dozen bytes, and buoy telemetry messages are small, so two modes are implemented and compared:
 
-### Payload and provenance record
+| Mode | How | Overhead per reading | Cost |
+|---|---|---|---|
+| **Full** | Every reading individually signed and chained | 118 B | Highest bandwidth |
+| **Compact** | Chain hash truncated; one signature covers a batch of *N* readings | Falls roughly as 1/*N* | A tampered reading is only caught when its batch closes; one lost reading invalidates the batch unless handled |
 
-```
-hazard:            type, severity, area (polygon or centre + radius), valid period, instruction text
-provenance:
-  source_product:  dataset identifier, product time, SHA-256 of the source file or subset
-  processing:      ordered list of steps (name, version, parameters hash)
-  generator:       software version
-```
+The measured trade-off between overhead and time-to-detect goes in the report. It is a real engineering decision for constrained sensors and a good place to show judgement.
 
-This is the "origin, time, integrity and processing history" the brief asks for, bound under one signature. A recipient can later fetch the public source product, recompute its hash and re-run the processing to audit an alert.
-
-### Vessel verification algorithm
+### Gateway verification algorithm
 
 ```
-1. Parse envelope. Malformed            -> REJECT (malformed)
-2. Look up issuer certificate by key_id;
-   verify it against pinned root; check validity window
-                                         -> REJECT (unknown or expired key)
-3. Verify signature                      -> REJECT (forged or modified)
-4. seq <= last accepted seq              -> REJECT (replay)
-5. now > valid_until, or issued_at too far from local time
-                                         -> REJECT (stale)
-6. prev_hash != hash of last accepted    -> ACCEPT content, raise GAP (messages missing)
-7. Persist seq and hash atomically; pass payload to semantic check
+1. Parse record. Malformed                    -> REJECT (malformed)
+2. sensor_id not in registry, or revoked,
+   or certificate outside validity             -> REJECT (unknown sensor)
+3. Verify signature with the sensor's key      -> REJECT (forged or modified)
+4. seq <= last accepted seq for this sensor    -> REJECT (replay)
+5. t_obs implausible versus arrival time
+   and expected reporting cadence              -> REJECT (stale) or FLAG (delayed)
+6. prev_hash != hash of last accepted record   -> ACCEPT, raise GAP (readings missing)
+7. Persist seq and hash; pass reading to processing
 ```
 
-Persistent state is two values, `last_seq` and `last_hash`, written atomically so a power cycle cannot roll the terminal back to accept old messages.
+Per-sensor persistent state is two values: `last_seq` and `last_hash`.
 
-### Heartbeat
+### Cadence watchdog
 
-The origin sends a signed heartbeat every *T* seconds carrying the current sequence number and a digest of the active hazard state. If the vessel sees no valid envelope for *T* plus a margin, it declares the alert stream **degraded**. This converts "the attacker blocked the storm warning" from an invisible failure into a detectable one within a bounded time.
+Sensors report on a fixed schedule. If no valid record arrives within the expected interval plus a margin, the sensor is marked **silent**. Silence removes the sensor from hazard computation and lowers alert confidence; it is never interpreted as calm conditions.
 
-### Time
+### Provenance through to the alert
 
-Freshness needs a clock. The vessel's time source is assumed loosely accurate (tens of seconds). Because navigation-signal interference is a documented threat, time is treated as a soft input: sequence numbers and the hash chain carry replay protection on their own, and timestamp checks use a generous tolerance.
+The hazard service signs each alert together with a compact provenance record:
+
+```
+hazard:         type, level, area, valid period
+inputs:         list of (sensor_id, seq range, chain hash) actually used
+excluded:       list of (sensor_id, reason) quarantined, silent or rejected
+references:     satellite / model products consulted, with product time and hash
+processing:     ordered steps (name, version, parameters hash)
+confidence:     TRUSTED or DEGRADED, with reason
+```
+
+A vessel, or an auditor afterwards, can see exactly which measurements justified an alert, which were set aside and why. This is the "origin, time, integrity and processing history" the brief asks for.
+
+### Tamper-evident ledger
+
+Accepted records, verdicts and issued alerts are appended to a hash-chained log. Anyone holding a later chain head can prove that earlier entries were not altered or removed. This addresses an attacker inside the pipeline (P3) rewriting stored data after verification.
 
 ## Detection layers and fusion
 
-| Layer | Looks at | Catches | Blind to |
+| Layer | Evidence | Catches | Blind to |
 |---|---|---|---|
-| L1 Provenance verification | Bytes | Forgery, modification, replay, reordering, stale data | Stolen issuer key; suppression (without heartbeat) |
-| L1b Heartbeat and chain continuity | Message timing and hashes | Suppression, selective drop | — |
-| L2 Signal anomaly detection | IQ samples | A second transmitter, overshadowing, jamming, even when content is valid | Attacker inside the hub (same transmitter) |
-| L3 Semantic plausibility | Alert content over time | Physically impossible or contradictory alerts, including validly signed ones | Plausible lies |
+| **L1 Provenance** | Signature, sequence, chain, cadence | Forgery, modification and replay in transit or in the pipeline; suppression | A compromised or physically deceived sensor — the data is validly signed |
+| **L2 Single-sensor signal analysis** | The sensor's own history, noise character and physics between its variables | Bias, scaling, freeze, spikes, crude replay, impossible dynamics | A slow, physically consistent manipulation |
+| **L3 Cross-source consistency** | Neighbouring sensors; satellite observations; model fields | A sensor that disagrees with independent witnesses — including validly signed, internally plausible lies | Coordinated manipulation of many sensors; gaps in satellite coverage |
 
-Fusion output is one of three trust levels with a reason string.
+Per-reading verdict and sensor state:
 
-| Trust level | Condition | Crew sees | System does |
-|---|---|---|---|
-| **TRUSTED** | L1 pass, L2 normal, L3 plausible | Alert, marked verified | Display, log |
-| **DEGRADED** | L1 pass but L2 or L3 anomalous; or chain gap; or heartbeat timeout | Alert with warning, or "alert stream interrupted" | Display with caution, log, request retransmission, advise independent confirmation |
-| **UNTRUSTED** | L1 fail | "Untrusted message blocked" | Quarantine content, log, raise link-attack indicator |
+| Verdict | Condition | Effect |
+|---|---|---|
+| **ACCEPT** | L1 pass, L2 and L3 normal | Used for hazard computation |
+| **SUSPECT** | L1 pass, but L2 or L3 anomalous; or chain gap | Excluded from any computation that would lower a hazard; logged; counts toward quarantine |
+| **REJECT** | L1 fail | Discarded; logged; link or pipeline attack indicator raised |
 
-Asymmetric rule applied after fusion: only a TRUSTED message may cancel or downgrade a hazard. Anything else leaves the current hazard state in force.
+| Sensor state | Condition | Effect |
+|---|---|---|
+| **Trusted** | Normal | Used |
+| **Quarantined** | Sustained SUSPECT verdicts | Excluded; value substituted from neighbours and satellite reference; operator notified |
+| **Silent** | Cadence watchdog expired | Excluded; confidence lowered |
+| **Revoked** | Operator decision | Rejected at L1 |
+
+Alert confidence is **TRUSTED** when enough trusted sensors and references agree, otherwise **DEGRADED** with a stated reason. The asymmetric rule applies last: a hazard level may only be lowered on the strength of ACCEPTed readings from Trusted sensors.
 
 Detector details are in [04-signal-processing-and-detection.md](04-signal-processing-and-detection.md).
 
@@ -217,16 +241,16 @@ Detector details are in [04-signal-processing-and-detection.md](04-signal-proces
 | Concern | Choice | Reason |
 |---|---|---|
 | Language | Python 3.11+ | Team familiarity, reproducibility, scientific stack |
-| Numerics and DSP | NumPy, SciPy | Enough for a QPSK link; no radio framework to install |
-| Crypto | `cryptography` or PyNaCl (Ed25519, SHA-256) | Standard, audited, fast, tiny signatures |
+| Time series and numerics | pandas, NumPy, SciPy | Standard |
+| Reference data | xarray, netCDF4 | Standard for gridded satellite and model products |
+| Crypto | `cryptography` or PyNaCl (Ed25519, SHA-256) | Standard, audited, fast, small signatures |
 | ML | scikit-learn | CPU-only, small models, easy to reproduce |
-| EO data handling | xarray, netCDF4, pandas | Standard for gridded and track data |
 | Config | YAML scenario files | Every experiment is a file, not a code edit |
 | Tests | pytest | |
 | Plots | matplotlib | |
 | Packaging | pinned `requirements.txt`; optional container file | One-command setup |
 
-Deliberately avoided for Phase 1: GNU Radio, deep-learning frameworks, GPUs, real radio hardware. They add installation risk without adding points. A real-time demo with replayed IQ is Phase 2 material.
+Deliberately avoided for Phase 1: deep-learning frameworks, GPUs, real sensor hardware, radio simulation. They add risk without adding points.
 
 ## Repository layout
 
@@ -235,16 +259,17 @@ Deliberately avoided for Phase 1: GNU Radio, deep-learning frameworks, GPUs, rea
 ├── README.md                  quick start, one-command reproduction
 ├── requirements.txt           pinned versions
 ├── docs/                      these documents
-├── scenarios/                 YAML: standard scenario, attack suite, evasion suite
-├── src/trustlink/
-│   ├── data/                  dataset loaders, checksums
-│   ├── alert/                 hazard generation, payload codec
-│   ├── trust/                 trust anchor, sign, verify, chain, replay state
-│   ├── phy/                   framing, modem, channel, receiver
-│   ├── attacks/               inject, replay, suppress, insider, evasion variants
-│   ├── features/              IQ feature extraction
-│   ├── detect/                statistical, learned, semantic, fusion
-│   ├── response/              policy, crew messages, log
+├── scenarios/                 YAML: standard scenario, injection suite, evasion suite
+├── src/sensorguard/
+│   ├── data/                  in-situ and reference loaders, checksums, station metadata
+│   ├── sensor/                sensor node emulation
+│   ├── trust/                 keys, enrolment, sign, verify, chain, ledger
+│   ├── transport/             telemetry emulation
+│   ├── attacks/               injection and evasion library
+│   ├── processing/            QC, temporal model, residuals
+│   ├── detect/                statistical, learned, fusion
+│   ├── response/              quarantine, substitution, policy
+│   ├── hazard/                hazard level, signed alert
 │   └── eval/                  runner, metrics, resources, figures
 ├── scripts/
 │   ├── fetch_data             download and verify datasets
@@ -254,14 +279,15 @@ Deliberately avoided for Phase 1: GNU Radio, deep-learning frameworks, GPUs, rea
 └── report/                    report source and figures
 ```
 
-`trustlink` is a neutral placeholder name; rename freely as long as it identifies no one.
+`sensorguard` is a neutral placeholder name; rename freely as long as it identifies no one.
 
 ## Declared simplifications
 
 Stated openly in the report so the jury sees them as choices, not gaps.
 
-- The waveform is DVB-S2-like (QPSK, root-raised-cosine shaping, known frame header), not a compliant DVB-S2 implementation. Forward error correction is simplified.
-- The radio channel is simulated. The data carried over it is authentic.
-- The trust anchor is emulated in software behind a hardware-shaped interface.
-- One origin, one satellite, one vessel. Fleet-scale key management is described, not built.
-- Confidentiality is out of scope: hazard alerts are public information; what matters is authenticity.
+- Sensors are emulated by replaying authentic historical records in time order. No physical sensor is used.
+- Telemetry is modelled at message level (loss, delay, reordering), not at radio level.
+- The secure element is emulated in software behind a hardware-shaped interface.
+- Attacks are injected into authentic clean records. This gives exact labels; it also means our attacker is only as clever as our injection library, which is why evasion and a held-out injection type are tested.
+- The hazard rule is a simple, documented threshold scheme. The contribution is trust in the inputs, not a new forecasting method.
+- Confidentiality is out of scope: ocean observations are public.
