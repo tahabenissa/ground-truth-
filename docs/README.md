@@ -1,34 +1,39 @@
 # Project docs
 
-Working title: **Trusted ocean ground truth for maritime hazard alerts** (TSYP14 technical challenge, Track 2 — False-Data Injection, in-situ sensing segment).
+Working title: **Trusted in-situ weather data for agriculture and water decisions** (TSYP14 technical challenge, Track 2 — False Data Injection, in-situ sensing segment).
 
-One-sentence pitch: *ocean buoys are the ground truth behind storm and sea-state alerts sent to vessels; we prove each reading's origin, detect false data injected at the sensor, in the telemetry or in the pipeline, and stop a manipulated measurement from becoming a "no danger" message on a ship's bridge.*
+One-sentence pitch: *field weather stations are the ground truth behind irrigation advice, drought monitoring and index insurance; we prove each reading's origin, score how far each station can be trusted by checking it against NASA POWER and Sentinel-2, and keep a falsified reading — a step bias, a slow drift or a replayed week — from driving a decision.*
 
 | File | What it answers |
 |---|---|
-| [00-challenge-brief.md](00-challenge-brief.md) | What the challenge asks, scoring, dates, what is still unknown |
+| [00-challenge-brief.md](00-challenge-brief.md) | What the challenge asks, the Track 2 standard test, official data, scoring, dates, what is still open |
 | [01-phase1-requirements.md](01-phase1-requirements.md) | Exactly what we must hand in for Phase 1, mapped to the 100 points |
-| [02-architecture.md](02-architecture.md) | System architecture, modules, trust anchor, record format, repo layout |
+| [02-architecture.md](02-architecture.md) | System architecture, modules, trust anchor, record format, trust score, repo layout |
 | [03-threat-model.md](03-threat-model.md) | Assets, attacker positions, injection attacks, evasion, controls, residual risk |
-| [04-signal-processing-and-detection.md](04-signal-processing-and-detection.md) | Time-series processing, residuals, statistical and ML detectors, fusion |
-| [05-evaluation-plan.md](05-evaluation-plan.md) | Data, scenarios, baselines, metrics, how each number is measured |
-| [06-project-plan.md](06-project-plan.md) | Four-week schedule, workstreams, risks, questions for the organizers |
+| [04-signal-processing-and-detection.md](04-signal-processing-and-detection.md) | Calibration against the reference, residuals, statistical and ML detectors, trust score, response |
+| [05-evaluation-plan.md](05-evaluation-plan.md) | Data, the standard scenario, baselines, metrics, how each number is measured |
+| [06-project-plan.md](06-project-plan.md) | Schedule to 2 November, workstreams, risks, questions for the organizers |
 
 ## Read this first
 
-1. **Two things block final design** and only the organizers can resolve them: the *official reference datasets* and the *common standard scenario* for Track 2. Neither is in the two-page brief. See [06-project-plan.md](06-project-plan.md#questions-for-the-organizers).
-2. **Plan for 3 November 2026, not 8 November.** The brief gives both dates; page 2 lists 03/11 as the submission deadline and 08/11 as the preselection announcement.
-3. **Phase 1 is anonymous.** No names, unit names, logos or identifying repository metadata anywhere — including git author fields, PDF metadata and absolute paths in notebook outputs. Checklist in [01-phase1-requirements.md](01-phase1-requirements.md#anonymity-checklist).
+1. **The standard test is the centre of the project.** A 12 % step bias, a gradual drift up to 15 % and a seven-sample replay, injected into a real series, at a site and interval hidden in the final test. It is worth 20 points in each phase and is the first tie-break.
+2. **The official data is fixed:** NASA POWER Daily API and Copernicus Sentinel-2 L2A. They must be used for the standard scenario.
+3. **Some details are still open** — which series is attacked, and what the percentages are relative to. See [06-project-plan.md](06-project-plan.md#questions-for-the-organizers).
+4. **The deadline is 3 November 2026, 23:59 GMT+1.** We submit on 2 November.
+5. **Phase 1 is anonymous.** No names, unit names, logos or identifying repository metadata anywhere — including git author fields, PDF metadata and absolute paths in notebook outputs. Checklist in [01-phase1-requirements.md](01-phase1-requirements.md#anonymity-checklist).
 
-## What changed when we moved from Track 1 to Track 2
+## How the idea got here
 
-| | Track 1 version | Track 2 version (current) |
-|---|---|---|
-| Protected segment | Satellite link to the vessel | **In-situ sensors** (ocean buoys) and their data path |
-| What the attacker falsifies | The alert message on the link | **The measurements** the alert is computed from |
-| Signal processing | Radio samples, modem, channel | **Sensor time series**: quality control, filtering, residuals |
-| Detector input | Per-frame radio features | Per-reading residuals against history, physics, neighbours and satellite data |
-| Role of Earth observation | Source of the alert | **Independent reference** that a false reading must contradict |
-| Kept from the original idea | — | The maritime disaster-alert scenario, the "no danger" attack, the with/without comparison, the satellite telemetry link as one attack position |
+| | First idea (Track 1) | Second plan (Track 2, ocean buoys) | Current (Track 2, official data) |
+|---|---|---|---|
+| Protected segment | Satellite link to a vessel | Ocean buoys and their data path | **Land weather stations** and their data path |
+| What the attacker falsifies | The alert message on the link | Wave and wind measurements | **Daily weather measurements** |
+| Independent witness | — | Neighbouring buoys, satellite altimeter and scatterometer | **NASA POWER reference, Sentinel-2 L2A indicators** |
+| Headline attack | Injected "no danger" message | A storm hidden by replayed calm data | **The three official attacks: 12 % step, 15 % drift, 7-sample replay** |
+| Decision at stake | A ship's route | A storm warning | **Irrigation advice, drought class, insurance trigger** |
+| Cadence | Radio frames | Minutes to hours | **Daily** |
+| Detector output | Legitimate / suspicious | Accept / suspect / reject | **Compromise probability and trust score** |
 
-No radio simulation is needed any more, which removes the riskiest engineering item from the schedule.
+What stayed the same through both changes: sign every reading at the source, then detect disagreement between a sensor and independent witnesses rather than unusual values, and measure the result with and without the defence.
+
+The buoy plan was dropped on 10 October 2026 because the official data cannot support it: NASA POWER has no wave data, and Sentinel-2 is optical imagery that cannot observe a storm at sea.

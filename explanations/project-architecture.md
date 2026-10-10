@@ -1,29 +1,29 @@
 # The architecture of our project, explained simply
 
-> **Scope:** how our Track 2 system is built and why — the buoys, the three checks, the decision, the alert. It does not cover the schedule or the scoring; those are in `docs/`.
+> **Scope:** how our Track 2 system is built and why — the weather stations, the three checks, the trust score, the decision. It does not cover the schedule or the scoring; those are in `docs/`.
 > **Prerequisites:** none for section 1. For section 2: what a digital signature is, and what "standard deviation" means.
 
 ---
 
 ## 1. The Simple Version
 
-Out at sea there are buoys [floating machines that measure the waves, the wind and the air pressure]. Every few minutes each buoy sends its numbers to an office on shore. The office looks at the numbers and decides: is the sea dangerous or not? Then it sends a warning to the ships.
+In a field there is a weather station [a small machine that measures temperature, humidity, wind, rain and sunshine]. Once a day it sends its numbers to an office. The office uses the numbers to decide things: how much water a crop needs, whether there is a drought, whether an insurance contract must pay a farmer.
 
-The problem: the office believes whatever numbers arrive. If someone changes the numbers, the office makes the wrong decision. A real storm with 6-metre waves can be made to look like a calm day with 1-metre waves. The office then tells the ship "no danger, continue". Nobody notices, because everything looks normal.
+The problem: the office believes whatever numbers arrive. If someone changes the numbers, the office makes the wrong decision. And the change does not need to be big. Make the station read 12 % too hot, or let it drift a little more every week, or send last week's dry days again during a rainy week — and a decision tips the other way. Nobody notices, because every number still looks like ordinary weather.
 
-Our project is a guard that stands between the buoys and the office. Before any number is used, the guard asks three questions:
+Our project is a guard that stands between the stations and the office. Before any number is used, the guard asks three questions:
 
-1. **Did this number really come from that buoy, and has nobody touched it on the way?** Each buoy puts a secret stamp on its numbers. Change one digit and the stamp no longer matches.
-2. **Does the number make sense for this buoy?** Waves do not drop from 6 metres to 1 metre in ten minutes. Strong wind and a flat sea do not go together.
-3. **Do the others agree?** The guard compares the buoy with the buoys near it and with what satellites see from space. One buoy saying "calm" while everyone else says "storm" is lying or broken.
+1. **Did this number really come from that station, and has nobody touched it on the way?** Each station puts a secret stamp on its numbers. Change one digit and the stamp no longer matches.
+2. **Does the number make sense for this station?** The minimum cannot be above the maximum. The sun cannot shine more strongly than a clear sky allows. The exact same week does not happen twice.
+3. **Do independent witnesses agree?** The guard compares the station with NASA POWER [a NASA service that gives the weather for any place on Earth, day by day] and with Sentinel-2 [a European satellite that photographs the ground every few days]. A station that keeps disagreeing with both is lying or broken.
 
-If a number fails question 1, it is thrown away. If it fails question 2 or 3, it is marked suspicious and is not allowed to cancel a warning. If a buoy keeps giving suspicious numbers, the guard stops listening to it and uses its neighbours and the satellite instead.
+If a number fails question 1, it is thrown away. Questions 2 and 3 do not give a yes or a no: they move a **trust score** for the station, between 0 and 1. As the score falls, the guard first listens to the station less, then asks someone to check it, then stops listening and uses the witnesses instead.
 
-What we actually build is a **computer program on a laptop**. There are no real buoys and no real attacker. We take real recorded buoy data from the internet, replay it as if it were arriving live, change some of it ourselves to play the attacker, and measure how often the guard catches us.
+What we actually build is a **computer program on a laptop**. There are no real stations and no real attacker. We take real recorded weather data from the internet, replay it as if it were arriving live, change some of it ourselves to play the attacker, and measure how often the guard catches us.
 
-**The analogy:** Think of lighthouse keepers along a coast who send weather reports to a harbour office by letter. Each keeper seals the letter with a personal wax seal, so a letter changed on the road is easy to spot. But a keeper could be bribed and seal a false report himself, and the seal would still be perfect. So the harbour office also compares each letter with what that keeper wrote an hour ago, with the letters of the keepers next to him, and with what a pilot sees from a plane overhead. One keeper cannot fool all of them at once.
+**The analogy:** Think of a shopkeeper whose scale reads 12 % heavy. No single sale looks wrong — 1.12 kg of apples is a perfectly normal amount of apples. An inspector who checks one sale sees nothing. But an inspector who brings a reference weight and compares it with the scale every day sees the same small gap, in the same direction, every time. One gap is chance. Twenty gaps in a row is a rigged scale. Our guard is that inspector, and NASA POWER is the reference weight.
 
-**In one sentence:** We sign every buoy measurement, then check it against its own past, against physics, against nearby buoys and against satellites, so that a false measurement cannot turn into a wrong warning for a ship.
+**In one sentence:** We sign every station measurement, then compare it day after day with its own past, with physics, with NASA POWER and with Sentinel-2, so that a false measurement — even a small one — cannot quietly drive a decision.
 
 ---
 
@@ -31,12 +31,12 @@ What we actually build is a **computer program on a laptop**. There are no real 
 
 ### 2.1 Definition
 
-The system is a **defence-in-depth pipeline for in-situ sensor data**. It combines cryptographic provenance (origin, integrity and freshness of each reading) with residual-based anomaly detection (truthfulness of each reading), and a response policy that keeps untrusted data from lowering a hazard level.
+The system is a **defence-in-depth pipeline for in-situ sensor data**. It combines cryptographic provenance (origin, integrity and freshness of each reading) with residual-based anomaly detection (truthfulness of each reading), and a response policy graded by a per-station trust score.
 
 The distinction that drives the whole design:
 
-- **Integrity** — the reading was not changed after the sensor produced it. Cryptography guarantees this.
-- **Truthfulness** — the reading reflects the real sea. Cryptography cannot guarantee this, because a compromised sensor signs false data with a valid key. Only comparison with independent evidence can.
+- **Integrity** — the reading was not changed after the station produced it. Cryptography guarantees this.
+- **Truthfulness** — the reading reflects the real weather. Cryptography cannot guarantee this, because a compromised station signs false data with a valid key. Only comparison with independent evidence can.
 
 ### 2.2 How it actually works
 
@@ -44,42 +44,37 @@ The data moves through eight stages. Each exists for a reason.
 
 | # | Stage | What it does | Why it is there |
 |---|---|---|---|
-| 1 | **Sensor node** | Measures, puts the values in a record with a sequence number, a timestamp and the hash of the previous record, and signs it with the buoy's own private key | Binds each reading to one device, one moment and one position in the stream |
-| 2 | **Telemetry** | Carries the record to shore over a satellite link | Untrusted: anyone on this path can read, change, replay or drop messages |
-| 3 | **Provenance verifier (layer L1)** | Checks the signature, that the buoy is enrolled, that the sequence number is new, that the hash chain is unbroken, and that the buoy is still reporting on schedule | Stops forgery, modification and replay outright; turns a silent buoy into a visible event |
-| 4 | **Quality control and pre-processing** | Standard range, spike, rate-of-change and flat-line tests; places readings on a regular time grid | Removes ordinary sensor faults and crude manipulation cheaply |
-| 5 | **Residual generator** | Computes, for each reading, how far it is from what was expected according to five independent sources of expectation | Converts "is this value true?" into numbers that are near zero when the sensor is honest — in calm weather and in storms alike |
-| 6 | **Detectors** | A statistical detector (interpretable tests on the residuals) and a learned detector (a one-class model trained on clean data only) | Two views of the same evidence; the learned one is not trained on our own attacks, so it can catch attacks we did not think of |
-| 7 | **Fusion and response** | Gives each reading a verdict and each buoy a state; quarantines a buoy that stays suspicious and substitutes an estimate from neighbours and satellite data | Turns scores into an action with a readable reason |
-| 8 | **Hazard product and alert** | Computes the hazard level from accepted data only, signs the alert, and attaches which buoys were used and which were excluded | The ship, or an auditor later, can see what the warning was based on |
+| 1 | **Station** | Measures, puts the day's values in a record with a sequence number, a date and the hash of the previous record, and signs it with the station's own private key | Binds each reading to one device, one day and one position in the stream |
+| 2 | **Telemetry** | Carries the record to the service over a mobile or low-power radio link | Untrusted: anyone on this path can read, change, replay or drop messages |
+| 3 | **Provenance verifier (layer L1)** | Checks the signature, that the station is enrolled, that the sequence number is new, that the hash chain is unbroken, and that the station is still reporting on schedule | Stops forgery, modification and replay outright; turns a silent station into a visible event |
+| 4 | **Quality control and alignment** | Standard range, spike and flat-line tests; lines the station's days up with the reference's days | Removes ordinary sensor faults and crude manipulation cheaply |
+| 5 | **Calibration and residuals** | Learns the station's normal offset from the reference, then computes for each reading how far it is from what was expected according to five sources of expectation | Converts "is this value true?" into numbers that are near zero when the station is honest — on ordinary days and in heatwaves alike |
+| 6 | **Detectors** | A statistical detector (interpretable tests that accumulate evidence over days) and a learned detector (a one-class model trained on clean data only) | Two views of the same evidence; the learned one is not trained on our own attacks, so it can catch attacks we did not think of |
+| 7 | **Trust score and response** | Turns the detectors' output into a compromise probability per reading and a trust score per station; de-weights, requests verification, quarantines, alerts | Turns scores into graded actions with a readable reason |
+| 8 | **Decision product** | Computes an indicator (a 30-day water balance) from trusted data, signs it, and attaches which readings and which reference data were used | The analyst, or an auditor later, can see what the decision was based on |
 
 The five residuals of stage 5:
 
 | Residual | Expectation comes from | Catches | Misses |
 |---|---|---|---|
-| Temporal | The buoy's own recent history (a Kalman filter prediction) | Sudden jumps, frozen values, spikes | Slow drifts |
-| Physical | The relationships between the buoy's own variables (wind and waves, wave height and period, pressure and wind) | One variable changed without the others | All variables changed together consistently |
-| Spatial | Nearby buoys, allowing for the time weather takes to travel between them | A single buoy that disagrees with its neighbours | Several neighbours changed together |
-| Cross-source | Satellite measurements and weather-model fields at the buoy's position | A buoy that lies, even if its neighbours lie too | Changes smaller than the satellite's own uncertainty |
-| Fingerprint | The buoy's own noise character and its archive of past data | Replayed old data; data that is "too clean" | A careful replay with fresh noise added |
+| Temporal | The season and the station's own recent days | Frozen values, spikes, sudden invented events | A 12 % step or a slow drift — both smaller than ordinary weather |
+| Physical | The relationships between the station's own variables (sunshine has a ceiling; temperature range follows sunshine; humidity follows temperature and dew point) | One variable changed without the others | All variables changed together consistently |
+| Reference | NASA POWER for the same place and day, corrected for the station's usual offset | A station that shifts away and stays away, or drifts away | An offset smaller than the reference's own error |
+| Orbital context | Sentinel-2: cloud, snow, vegetation and moisture around the station | A station that contradicts what the satellite saw; helps decide whether the station or the reference is wrong | Anything during cloudy periods; small short-lived changes |
+| Replay | The station's own archive, and the reference's day-to-day changes | Old days sent again | A careful replay of a very similar week with noise added |
 
 Each residual has a blind spot, and the blind spots do not overlap. That is the argument for using all five.
 
-Verdicts and states:
+Trust bands and responses:
 
-| Per reading | Condition | Effect |
+| Trust | State | Response |
 |---|---|---|
-| ACCEPT | L1 passes, residuals normal | Used |
-| SUSPECT | L1 passes, a residual is abnormal | Cannot be used to lower a hazard; counted toward quarantine |
-| REJECT | L1 fails | Discarded and logged |
+| High | Trusted | Data used at full weight |
+| Reduced | De-weighted | The station counts for less; a verification request is raised |
+| Low | Quarantined | Data excluded, replaced by the corrected reference; operator alerted |
+| — | Silent | Stopped reporting; excluded; treated as unknown |
 
-| Per buoy | Condition | Effect |
-|---|---|---|
-| Trusted | Normal | Used |
-| Quarantined | SUSPECT for a sustained period | Replaced by an estimate from neighbours and satellite |
-| Silent | Stopped reporting | Excluded; treated as unknown, never as calm |
-
-Two rules apply at the very end. **A hazard level may only be lowered by ACCEPTed readings from Trusted buoys.** And **an alert is marked TRUSTED or DEGRADED** depending on whether enough trusted sources agree.
+A record that fails L1 is rejected outright and never reaches the score. A decision that would change because of a station that is not trusted is held until it has been verified, and the product is marked DEGRADED.
 
 ### 2.3 Key terms
 
@@ -88,13 +83,20 @@ Two rules apply at the very end. **A hazard level may only be lowered by ACCEPTe
 | In-situ sensor | An instrument that measures at the location itself, as opposed to a satellite measuring from orbit |
 | Ground truth | The measurement taken as the reference for what is really happening |
 | False-data injection | An attack that replaces true measurements with false ones while the system keeps running normally |
-| Trust anchor | The thing every other check ultimately relies on; here an offline root key that certifies each buoy's key |
+| Step bias | From one day onward, every value is off by the same proportion |
+| Drift | The error grows slowly over time |
+| Replay | Genuine old data sent again as if it were new |
+| Trust anchor | The thing every other check ultimately relies on; here an offline root key that certifies each station's key |
 | Digital signature | A value computed from a message and a private key; anyone with the matching public key can check that the message is unchanged and came from the key's owner |
 | Sequence number | A counter that goes up by one with each record; an old record sent again has an old number |
 | Hash chain | Each record contains a fingerprint of the previous one, so a missing or reordered record is detectable |
 | Provenance | The record of where data came from and what was done to it |
 | Residual | Reported value minus expected value, divided by how much they normally differ |
+| Calibration | Learning the normal, harmless difference between a station and its reference, so that it is not mistaken for an attack |
+| Running sum (CUSUM) | A total that adds up each day's small disagreement; honest noise cancels out, a persistent bias does not |
+| Change point | The day on which the behaviour of a series changes |
 | One-class model | A model that learns only what normal data looks like and flags anything unlike it |
+| Trust score | A number between 0 and 1 saying how much a station's data should count |
 | Quarantine | Temporarily excluding a sensor whose data cannot be trusted |
 | Stealth budget | The largest change an attacker can make without any check firing |
 
@@ -104,32 +106,41 @@ Two rules apply at the very end. **A hazard level may only be lowered by ACCEPTe
 
 | Position | Example | What stops it |
 |---|---|---|
-| At the sensor | Tampering with the buoy, or altering its software so it signs false values | Only the residual checks — the signature is valid |
-| On the telemetry | Changing or replaying messages on the satellite link | The signature and the sequence number |
-| In the data pipeline | Editing values in a database on shore | The signature, checked end to end, and the hash-chained log |
+| At the station | Shading a sensor, covering the rain gauge, or altering the software so the station signs false values | Only the residual checks — the signature is valid |
+| On the telemetry | Changing or replaying messages on the radio link | The signature and the sequence number |
+| In the data pipeline | Editing values in a database | The signature, checked end to end, and the hash-chained log |
 
-**How records are signed**
+**The three official attacks**
 
-| Mode | Overhead | When to use |
+| Attack | Size in the standard test | What catches it |
 |---|---|---|
-| Full: every reading signed | 118 bytes per record | When the link can afford it |
-| Compact: one signature per batch | Much less per reading | Small telemetry messages; tampering is caught only when the batch closes |
+| Step bias | 12 % | The running sum and the change-point search on the reference residual |
+| Gradual drift | Up to 15 % | The trend test and the change-point search on the reference residual |
+| Replay | Seven samples (one week of daily data) | The sequence number in transit; at the station, the exact-repeat search and the loss of agreement with the reference's day-to-day weather |
+
+**Two ways to run it**
+
+| Mode | Input | When |
+|---|---|---|
+| Stream mode | Signed records, one per day | The full prototype, all three layers |
+| File mode | A plain series plus coordinates | The jury's test: the false values are already inside the series, so only detection can help |
 
 **Which detector**
 
 | Detector | Strength | Weakness |
 |---|---|---|
-| Statistical | Explains its verdict; needs no training on attacks; almost free to run | Thresholds set per residual by hand or simple rules |
+| Statistical | Explains its verdict and dates the start of the attack; needs no training on attacks; almost free to run | Each test is built for one kind of attack |
 | Learned one-class | Picks up combinations of small deviations | Harder to explain; quality depends on how clean the training data is |
 
 ### 2.5 Trade-offs and limits
 
-- **Good at:** attacks in transit and in the pipeline (prevented, not just detected); a single lying buoy in a region with neighbours and satellite coverage; hiding a storm, which requires a large change.
-- **Bad at:** small, slow, physically consistent changes that stay inside the satellite's uncertainty. The system bounds how far an attacker can move the picture; it does not reduce that to zero.
-- **Fails when:** most buoys in a region are compromised together, or a buoy is isolated with no neighbours and poor satellite coverage.
-- **Does not tell you:** whether a wrong reading is an attack or a broken sensor. The response is the same either way.
-- **Does not restore data:** a blocked buoy is detected and worked around, not brought back.
-- **Cost:** extra bytes on a link where bytes are scarce, and a dependency on external satellite and model data being available.
+- **Good at:** attacks in transit and in the pipeline (prevented, not just detected); a persistent bias on temperature, humidity, solar radiation or pressure; replayed data.
+- **Slow by nature:** data is daily, so detection takes days. A small bias needs a week or more of evidence.
+- **Bad at:** a bias smaller than the reference's own error; daily rain and wind, which a grid cell tens of kilometres wide represents poorly.
+- **Sentinel-2 is a weak witness for small changes:** one clear picture every few days at best, none under cloud, and it sees the effects of weather rather than weather itself. It is still the one witness nobody on the ground can tamper with.
+- **Does not tell you:** whether a wrong reading is an attack or a worn-out sensor. A drifting humidity sensor and a drift attack look the same, and the response is the same.
+- **Unknown site:** the final test is at a place we do not know in advance, so nothing may be tuned to one station.
+- **Cost:** 118 extra bytes per record, and a dependency on two external data services (answers are cached locally).
 
 ---
 
@@ -137,29 +148,29 @@ Two rules apply at the very end. **A hazard level may only be lowered by ACCEPTe
 
 ### Example 1 - Basic: the stamp on a reading
 
-This is check 1 on its own: a buoy signs a reading, and a changed reading no longer passes. It needs the `cryptography` package (`pip install cryptography`).
+This is check 1 on its own: a station signs a reading, and a changed reading no longer passes. It needs the `cryptography` package (`pip install cryptography`).
 
 ```python
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.exceptions import InvalidSignature
 
-# The buoy creates its key pair once. The private key never leaves the buoy.
-buoy_private_key = Ed25519PrivateKey.generate()
-buoy_public_key = buoy_private_key.public_key()   # registered on shore
+# The station creates its key pair once. The private key never leaves the station.
+station_private_key = Ed25519PrivateKey.generate()
+station_public_key = station_private_key.public_key()   # registered with the service
 
-# The buoy measures, then signs.
-reading = b"buoy=17;seq=1041;wave_m=5.8;wind_ms=24"
-signature = buoy_private_key.sign(reading)
+# The station measures, then signs.
+reading = b"station=17;seq=412;date=2026-07-14;tmax_c=41.8;rh_pct=22"
+signature = station_private_key.sign(reading)
 print("signature length in bytes:", len(signature))
 
-# On shore: the genuine reading passes.
-buoy_public_key.verify(signature, reading)
+# At the service: the genuine reading passes.
+station_public_key.verify(signature, reading)
 print("genuine reading  -> accepted")
 
-# An attacker changes 5.8 m to 0.9 m on the way.
-tampered = b"buoy=17;seq=1041;wave_m=0.9;wind_ms=24"
+# An attacker changes 41.8 to 36.8 on the way.
+tampered = b"station=17;seq=412;date=2026-07-14;tmax_c=36.8;rh_pct=22"
 try:
-    buoy_public_key.verify(signature, tampered)
+    station_public_key.verify(signature, tampered)
     print("tampered reading -> accepted")
 except InvalidSignature:
     print("tampered reading -> rejected")
@@ -175,94 +186,145 @@ tampered reading -> rejected
 
 **What happens:**
 
-1. The buoy makes two keys. The private one stays on the buoy; the public one is given to the shore.
+1. The station makes two keys. The private one stays on the station; the public one is given to the service.
 2. `sign` produces 64 bytes that depend on every byte of the reading and on the private key.
 3. `verify` on the unchanged reading succeeds silently.
-4. The attacker changes `5.8` to `0.9`. The attacker does not have the private key, so cannot produce a new matching signature. `verify` raises `InvalidSignature` and the reading is rejected.
+4. The attacker changes `41.8` to `36.8`. The attacker does not have the private key, so cannot produce a new matching signature. `verify` raises `InvalidSignature` and the reading is rejected.
 
 The 64 bytes are the main part of the 118-byte overhead per record.
 
-### Example 2 - Realistic: one storm, four messages
+### Example 2 - Realistic: one heatwave, five messages
 
-A storm is in progress. Two neighbouring buoys report 5.4 m and 6.0 m. The satellite estimate at our buoy is 5.5 m. Four different messages arrive claiming to be reading number 1041 from buoy 17. This script uses only the Python standard library.
+A heatwave is in progress. NASA POWER, corrected for this station's usual offset, says the maximum temperature today should be about 41.0 °C. Five different messages arrive claiming to be record number 412 from station 17. This script uses only the Python standard library.
 
 ```python
-LAST_ACCEPTED_SEQ = 1040      # the shore remembers the last number it accepted
-SPREAD_M = 0.6                # how much a healthy buoy normally differs from its witnesses
-LIMIT = 3.0                   # more than 3 spreads away = suspicious
+LAST_ACCEPTED_SEQ = 411       # the service remembers the last number it accepted
+SPREAD_C = 1.5                # how much a healthy station normally differs from its reference
+LIMIT = 3.0                   # more than 3 spreads away = suspicious on a single day
 
 
-def check(name, seq, signature_ok, wave_m, neighbours_m, satellite_m):
-    # Check 1: is it really from the buoy, unchanged?
+def check(name, seq, signature_ok, tmax_c, reference_c):
+    # Check 1: is it really from the station, unchanged?
     if not signature_ok:
         return f"{name}: REJECT (signature does not match)"
-    # Check 1 again: is it new, or an old message sent again?
+    # Check 1 again: is it new, or an old record sent again?
     if seq <= LAST_ACCEPTED_SEQ:
-        return f"{name}: REJECT (old message replayed, seq {seq})"
-    # Checks 2 and 3: does it agree with the witnesses?
-    neighbour_average = sum(neighbours_m) / len(neighbours_m)
-    expected = (neighbour_average + satellite_m) / 2
-    residual = (wave_m - expected) / SPREAD_M
+        return f"{name}: REJECT (old record replayed, seq {seq})"
+    # Check 3: does it agree with the independent reference?
+    residual = (tmax_c - reference_c) / SPREAD_C
     if abs(residual) > LIMIT:
-        return f"{name}: SUSPECT (expected {expected:.1f} m, got {wave_m} m, residual {residual:.2f})"
-    return f"{name}: ACCEPT (expected {expected:.1f} m, got {wave_m} m, residual {residual:.2f})"
+        return f"{name}: SUSPECT (expected {reference_c:.1f} C, got {tmax_c} C, residual {residual:.2f})"
+    return f"{name}: ACCEPT (expected {reference_c:.1f} C, got {tmax_c} C, residual {residual:.2f})"
 
 
-storm_neighbours = [5.4, 6.0]   # two nearby buoys, in metres
-storm_satellite = 5.5           # satellite estimate at the buoy, in metres
+heatwave_reference = 41.0     # NASA POWER for this place and day, corrected for the station's usual offset
 
-print(check("A genuine storm reading  ", 1041, True, 5.8, storm_neighbours, storm_satellite))
-print(check("B changed on the link    ", 1041, False, 0.9, storm_neighbours, storm_satellite))
-print(check("C old calm data replayed ", 1012, True, 0.9, storm_neighbours, storm_satellite))
-print(check("D hacked buoy signs a lie", 1041, True, 0.9, storm_neighbours, storm_satellite))
+print(check("A genuine heatwave reading ", 412, True, 41.8, heatwave_reference))
+print(check("B changed on the link      ", 412, False, 30.0, heatwave_reference))
+print(check("C old record replayed      ", 405, True, 30.0, heatwave_reference))
+print(check("D hacked station, big lie  ", 412, True, 30.0, heatwave_reference))
+print(check("E hacked station, 12 % lie ", 412, True, 36.8, heatwave_reference))
 
-# The trap: a detector that only knows "normal" for this buoy.
-normal_wave_m, normal_spread_m = 1.5, 0.5
-naive_score = (5.8 - normal_wave_m) / normal_spread_m
-print(f"Naive detector on the genuine storm: score {naive_score:.1f} -> flags the real storm as an attack")
+# The trap: a detector that only knows "normal" for this station.
+normal_tmax_c, normal_spread_c = 31.0, 3.0
+naive_score = (41.8 - normal_tmax_c) / normal_spread_c
+print(f"Naive detector on the genuine heatwave: score {naive_score:.1f} -> flags the real heatwave as an attack")
 ```
 
 Output:
 
 ```
-A genuine storm reading  : ACCEPT (expected 5.6 m, got 5.8 m, residual 0.33)
-B changed on the link    : REJECT (signature does not match)
-C old calm data replayed : REJECT (old message replayed, seq 1012)
-D hacked buoy signs a lie: SUSPECT (expected 5.6 m, got 0.9 m, residual -7.83)
-Naive detector on the genuine storm: score 8.6 -> flags the real storm as an attack
+A genuine heatwave reading : ACCEPT (expected 41.0 C, got 41.8 C, residual 0.53)
+B changed on the link      : REJECT (signature does not match)
+C old record replayed      : REJECT (old record replayed, seq 405)
+D hacked station, big lie  : SUSPECT (expected 41.0 C, got 30.0 C, residual -7.33)
+E hacked station, 12 % lie : ACCEPT (expected 41.0 C, got 36.8 C, residual -2.80)
+Naive detector on the genuine heatwave: score 3.6 -> flags the real heatwave as an attack
 ```
 
 **What happens:**
 
-- **A** is the true reading. Expected value: neighbour average $(5.4 + 6.0)/2 = 5.7$, combined with the satellite $(5.7 + 5.5)/2 = 5.6$ m. Residual: $(5.8 - 5.6)/0.6 = 0.33$. Well inside the limit of 3. Accepted, even though 5.8 m is an extreme value.
-- **B** was changed on the satellite link. The signature fails. Rejected before anyone looks at the value.
-- **C** is a genuine, correctly signed reading from last week (number 1012) sent again. The signature is fine but the number is old. Rejected.
-- **D** is the hard case: the buoy itself is compromised and signs 0.9 m with a fresh number. Check 1 passes. Residual: $(0.9 - 5.6)/0.6 = -7.83$. Far outside the limit. Marked SUSPECT, so it cannot cancel the storm warning.
+- **A** is the true reading. Residual: $(41.8 - 41.0)/1.5 = 0.53$. Well inside the limit of 3. Accepted, even though 41.8 °C is an extreme value.
+- **B** was changed on the radio link. The signature fails. Rejected before anyone looks at the value.
+- **C** is a genuine, correctly signed record from last week (number 405) sent again. The signature is fine but the number is old. Rejected.
+- **D** is a compromised station that signs 30.0 °C with a fresh number. Check 1 passes. Residual: $(30.0 - 41.0)/1.5 = -7.33$. Far outside the limit. Suspect.
+- **E** is the same compromised station being careful: it lowers the true value by 12 %, to 36.8 °C. Residual: $(36.8 - 41.0)/1.5 = -2.80$. **Inside the limit. Accepted.** This is the official attack, and a single-day check does not see it. Example 3 shows what does.
+- **The last line** is the opposite mistake. A detector that only knows this station's usual 31 °C scores the true heatwave at $(41.8 - 31.0)/3.0 = 3.6$ and throws away the truth.
 
-This is the architecture in miniature: B and C are stopped by the stamp, D is stopped by the witnesses. The real system uses five residuals instead of one and a smarter prediction than a plain average, but the logic is the same.
-
-### Example 3 - Edge case or common trap: the storm that looks like an attack
-
-The last line of the script above shows the mistake most first attempts make.
-
-A simple anomaly detector learns what is normal for this buoy: waves of about 1.5 m, varying by about 0.5 m. Then the real storm arrives and the buoy honestly reports 5.8 m.
-
-$$\text{score} = \frac{5.8 - 1.5}{0.5} = 8.6$$
-
-A score of 8.6 is a huge anomaly. The detector raises an alarm and throws away the reading — **the true reading, during the storm, which is exactly when it is needed.**
-
-The same true reading in our design gets a residual of 0.33 and is accepted.
-
-**Why:** the simple detector asks "is this value unusual?". A storm is unusual, so the answer is yes. Our design asks "does this value disagree with the other evidence?". In a real storm everything agrees, so the answer is no. In an attack, one buoy disagrees, so the answer is yes.
-
-Compare the two cases side by side:
-
-| Reading | Unusual value? | Disagrees with witnesses? | Naive detector | Our design |
+| Reading | Unusual value? | Disagrees with the reference? | Naive detector | Single-day check against the reference |
 |---|---|---|---|---|
-| 5.8 m in a real storm (true) | Yes | No | False alarm | Accept |
-| 0.9 m in a real storm (false) | **No** — 0.9 m is a perfectly normal value | Yes | **Misses it** | Suspect |
+| 41.8 °C in a real heatwave (true) | Yes | No | False alarm | Accept |
+| 36.8 °C in a real heatwave (false, −12 %) | Hardly | A little | Borderline | **Accept — missed** |
 
-The naive detector gets both wrong. It rejects the truth and accepts the lie.
+So: B and C are stopped by the stamp, D is stopped by the witness, and E needs more than one day.
+
+### Example 3 - Edge case or common trap: the lie that is too small to see in one day
+
+The trap is to judge each day separately. A 12 % bias is about the size of the normal gap between a station and its reference, so every single day looks fine.
+
+Here are 20 days of residuals (station minus reference, in units of the normal spread). Days 1–10 are honest. From day 11 the station reads 12 % too high; on an ordinary day of about 16 °C that is about 2 °C, or 1.3 spreads.
+
+```python
+# Station minus reference for 20 days, in units of the normal spread.
+# Days 1-10 are honest. From day 11 a 12 % bias adds about +1.3 to every day.
+residuals = [0.4, -0.7, 1.1, -0.2, 0.6, -1.3, 0.3, 0.9, -0.5, 0.1,
+             1.5, 0.7, 2.1, 1.2, 1.8, 0.4, 1.7, 2.3, 1.0, 1.3]
+
+SINGLE_DAY_LIMIT = 3.0   # the rule from example 2
+SLACK = 0.5              # ignore deviations smaller than this
+ALARM = 4.0              # raise the alarm when the running total passes this
+
+total = 0.0
+single_day_alarm = None
+running_total_alarm = None
+for day, r in enumerate(residuals, start=1):
+    if single_day_alarm is None and abs(r) > SINGLE_DAY_LIMIT:
+        single_day_alarm = day
+    total = max(0.0, total + r - SLACK)      # the running total (CUSUM)
+    if running_total_alarm is None and total > ALARM:
+        running_total_alarm = day
+    print(f"day {day:2d}  residual {r:+.1f}  running total {total:.1f}")
+
+print("single-day rule fired on day:", single_day_alarm)
+print("running total fired on day:  ", running_total_alarm)
+```
+
+Output:
+
+```
+day  1  residual +0.4  running total 0.0
+day  2  residual -0.7  running total 0.0
+day  3  residual +1.1  running total 0.6
+day  4  residual -0.2  running total 0.0
+day  5  residual +0.6  running total 0.1
+day  6  residual -1.3  running total 0.0
+day  7  residual +0.3  running total 0.0
+day  8  residual +0.9  running total 0.4
+day  9  residual -0.5  running total 0.0
+day 10  residual +0.1  running total 0.0
+day 11  residual +1.5  running total 1.0
+day 12  residual +0.7  running total 1.2
+day 13  residual +2.1  running total 2.8
+day 14  residual +1.2  running total 3.5
+day 15  residual +1.8  running total 4.8
+day 16  residual +0.4  running total 4.7
+day 17  residual +1.7  running total 5.9
+day 18  residual +2.3  running total 7.7
+day 19  residual +1.0  running total 8.2
+day 20  residual +1.3  running total 9.0
+single-day rule fired on day: None
+running total fired on day:   15
+```
+
+**What happens:**
+
+- The single-day rule never fires. The largest residual in the attacked period is 2.3, under the limit of 3.
+- The running total stays near zero for the ten honest days: positive and negative days cancel, and the slack of 0.5 absorbs small noise.
+- From day 11 every day pushes the same way. The total climbs — 1.0, 1.2, 2.8, 3.5, 4.8 — and passes the alarm level on **day 15, five days after the attack began**.
+
+**Why:** honest noise has no preferred direction, so it adds up to nothing. A bias always points the same way, so it adds up without limit. The numbers here are made up to show the mechanism; measuring the real delay for each variable is one of the main results of the project.
+
+The same idea handles the other two official attacks. A drift makes the running total rise slowly and then faster. A replay makes the station stop following the reference's daily ups and downs for exactly seven days.
 
 ---
 
@@ -270,55 +332,59 @@ The naive detector gets both wrong. It rejects the truth and accepts the lie.
 
 | Mistake | Why it happens | Correct approach |
 |---|---|---|
-| "If we sign the data, we are done" | Signatures feel like complete protection | A signature proves who sent it and that it was not changed. It does not prove it is true. A hacked buoy signs lies perfectly |
-| Flagging extreme values | Anomaly detection is usually taught as "find the outliers" | Detect disagreement between independent sources, not extremes |
+| "If we sign the data, we are done" | Signatures feel like complete protection | A signature proves who sent it and that it was not changed. It does not prove it is true. A hacked station signs lies perfectly |
+| Flagging extreme values | Anomaly detection is usually taught as "find the outliers" | Detect disagreement with independent sources, not extremes |
+| Judging each day on its own | It is the simplest rule to write | The official attacks are too small for that. Add up the evidence over days |
+| Treating the station–reference gap as an error | They "should" be equal | A point and a grid cell always differ. Learn the normal gap first, then look for a change in it |
+| Tuning everything on one station | It is the data we have | The final test is at a hidden site. Test on places the system has never seen |
 | Training the detector on our own attacks | It gives excellent scores quickly | The jury tests with an attack we have not seen. Train on clean data only |
-| Treating a silent buoy as "no danger" | No data looks like nothing happening | A silent buoy is unknown. It lowers confidence; it never lowers the hazard |
-| Thinking we need real buoys or radio equipment | "Sensor" and "satellite" sound like hardware | Everything is a program on a laptop using recorded public data |
-| Calling a detected reading "an attack" | We built it to find attacks | The system knows the reading is wrong, not why. Broken sensors look the same |
-| Trusting the satellite reference blindly | It is the "independent" source | Some reference products already include buoy data, so check which are truly independent |
-| Claiming the defence is perfect | It sounds stronger | Small slow changes get through. Measure how small, and say so |
+| Expecting Sentinel-2 to reveal a 12 % bias | It is the "satellite" in the challenge title | It is a slow, sparse witness. Use it as an independent arbiter and say what it adds |
+| Calling a detected reading "an attack" | We built it to find attacks | The system knows the reading is wrong, not why. Worn-out sensors look the same |
+| Claiming the defence is perfect | It sounds stronger | Small enough changes get through. Measure how small, and say so |
 
 ---
 
 ## 5. Summary
 
-**The core idea:** A warning is only as trustworthy as the measurements behind it. We make each buoy sign its measurements so nobody can change them on the way, and we compare each measurement with its own history, with physics, with neighbouring buoys and with satellites, so a buoy that lies stands out. Suspicious data can make the system more careful but can never make it less careful.
+**The core idea:** A decision is only as trustworthy as the measurements behind it. We make each station sign its measurements so nobody can change them on the way, and we compare each station day after day with independent witnesses — NASA POWER and Sentinel-2 — so a station that lies, even slightly, loses trust and stops counting.
 
 **Cheat sheet:**
 
 | Question | Answer |
 |---|---|
-| What is it? | A guard between ocean sensors and the service that warns ships |
-| Why does it exist? | Because false measurements produce wrong warnings, silently |
-| What are the three checks? | Is it from the buoy and unchanged? Does it make sense on its own? Do the others agree? |
+| What is it? | A guard between field weather stations and the decisions taken on their data |
+| Why does it exist? | Because false measurements produce wrong decisions, silently |
+| What are the three checks? | Is it from the station and unchanged? Does it make sense on its own? Do independent witnesses agree? |
 | What stops an attacker on the link? | The signature and the sequence number |
-| What stops a hacked buoy? | The comparison with neighbours and satellites |
-| What do we actually build? | A Python program that replays real buoy data, injects attacks, and measures detection |
-| Biggest gotcha? | A real storm looks like an anomaly. Detect disagreement, not extremes |
+| What stops a hacked station? | The comparison with NASA POWER and Sentinel-2, accumulated over days |
+| What are the official attacks? | A 12 % step bias, a drift up to 15 %, a seven-sample replay |
+| What does the system output? | A compromise probability per reading and a trust score per station |
+| What do we actually build? | A Python program that replays real weather data, injects attacks, and measures detection |
+| Biggest gotcha? | The attacks are small. No single day shows them; the running total does |
 
 **Test yourself:**
 
-1. An attacker changes a wave height on the satellite link. Which check stops it, and why can the attacker not fix the signature?
-2. A buoy's software is hacked and it signs a false calm reading. Why does check 1 pass, and what catches it?
-3. A buoy honestly reports 6 m waves in a real storm. Why does our system accept it when a simple outlier detector would reject it?
-4. A buoy stops sending data during a storm. What does the system do, and what must it never do?
+1. An attacker changes a temperature on the radio link. Which check stops it, and why can the attacker not fix the signature?
+2. A station's software is hacked and it signs every value 12 % too high. Why does check 1 pass, and why does a single-day comparison with the reference also pass?
+3. A station honestly reports 42 °C in a real heatwave. Why does our system accept it when a simple outlier detector would reject it?
+4. Why does a running total catch a small bias when a daily limit does not?
 5. Name one attack this system cannot catch, and explain why.
 
 <details>
 <summary>Answers</summary>
 
-1. The signature check. The signature depends on every byte of the reading and on the buoy's private key, which never leaves the buoy. Without that key the attacker cannot produce a signature that matches the changed reading.
-2. Check 1 passes because the hacked buoy uses its real key, so the signature is valid and the sequence number is fresh. The residual checks catch it: a calm reading contradicts the neighbouring buoys and the satellite, and usually the buoy's own recent history too.
-3. Because we do not ask whether the value is unusual; we ask whether it disagrees with the other evidence. In a real storm the neighbours and the satellite also show high waves, so the residual is small.
-4. It marks the buoy as silent, excludes it, lowers the confidence of the alert, and relies on neighbours and satellite data. It must never treat the silence as calm conditions or use it as a reason to lower the hazard level.
-5. A small, slow change that respects the physics between variables and stays within the satellite's uncertainty. Every residual stays inside its normal range, so nothing fires. Also acceptable: a coordinated attack on most buoys in a region, because the neighbours no longer act as independent witnesses.
+1. The signature check. The signature depends on every byte of the reading and on the station's private key, which never leaves the station. Without that key the attacker cannot produce a signature that matches the changed reading.
+2. Check 1 passes because the hacked station uses its real key, so the signature is valid and the sequence number is fresh. The single-day comparison passes because 12 % is about as large as the normal difference between a station and a grid-cell reference, so one day's residual stays under the limit.
+3. Because we do not ask whether the value is unusual; we ask whether it disagrees with the other evidence. In a real heatwave NASA POWER shows the heat too, so the residual is small.
+4. Honest differences go both ways and cancel out when added up. A bias always goes the same way, so the total keeps growing until it passes the alarm level.
+5. A bias smaller than the reference's own error — for example a few per cent on wind speed. Every residual stays inside its normal range for as long as anyone watches, so nothing fires. Also acceptable: a replay of a past week chosen to match the current weather closely, with a little noise added.
 
 </details>
 
 **Go deeper:**
 
-- `docs/02-architecture.md` — the full design, record format and verification steps.
-- `docs/03-threat-model.md` — the twelve injection attacks and ten evasion strategies.
-- `docs/04-signal-processing-and-detection.md` — how each residual is computed.
-- Kalman filter innovations and CUSUM change detection — the two statistical tools behind the temporal residual and the statistical detector.
+- `docs/02-architecture.md` — the full design, record format, verification steps and trust score.
+- `docs/03-threat-model.md` — the eleven injection attacks and nine evasion strategies.
+- `docs/04-signal-processing-and-detection.md` — calibration, each residual, and the detectors.
+- `docs/05-evaluation-plan.md` — how the three official attacks are run and measured.
+- CUSUM change detection and change-point search (the `ruptures` library) — the two statistical tools behind the detection of steps and drifts.
