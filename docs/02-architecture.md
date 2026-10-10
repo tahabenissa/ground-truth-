@@ -1,70 +1,72 @@
 # 02 — Architecture
 
-Track 2 — False-Data Injection, in-situ sensing.
+Track 2 — False Data Injection, in-situ sensing.
 
 ## Design principles
 
-1. **Prevent what can be prevented, detect the rest.** Signing each reading at the sensor stops falsification in transit and in the pipeline. It cannot stop a sensor that is itself compromised or physically deceived — that sensor signs false data with a valid key. Detection exists for that case.
-2. **Never trust a sensor alone.** Each reading is checked against the sensor's own history, the physics linking its variables, neighbouring sensors, and satellite observations.
-3. **A real storm is not an anomaly.** Extreme readings are accepted when independent witnesses agree. The detector looks for *disagreement*, not for *extremes*.
-4. **Suspect data may raise caution, never lower it.** A reading that fails any check can never be the reason a hazard is cancelled or downgraded.
-5. **Silence is not safety.** A sensor that stops reporting is treated as degraded, not as calm.
-6. **Everything runs on a laptop.** Python, CPU only, software-emulated trust anchor, no hardware.
-7. **Dataset-agnostic core.** A dataset is a loader plus a config entry. If the official reference data is a different kind of in-situ sensor, only the `data` module and the physics rules change.
+1. **Prevent what can be prevented, detect the rest.** Signing each reading at the station stops falsification in transit and in the pipeline. It cannot stop a station that is itself compromised or physically deceived — that station signs false data with a valid key. Detection exists for that case, and it is the case the standard test exercises.
+2. **Never trust a sensor alone.** Each reading is checked against the station's own history, the physics linking its variables, the NASA POWER reference for the same place and day, and Sentinel-2 observations of the site.
+3. **Real weather is not an anomaly.** Extreme readings are accepted when independent witnesses agree. The detector looks for *disagreement*, not for *extremes*.
+4. **Small evidence adds up.** The official attacks are too small to see in one reading. Every check keeps a running account, so a disagreement that persists is caught even when no single day stands out.
+5. **Trust is a score, not a switch.** Each station carries a trust score between 0 and 1. It decides how much weight the station's data gets and which response is triggered.
+6. **Suspect data never drives a decision alone.** A reading below the trust threshold cannot be the reason a decision changes; the product falls back on the reference and is marked as degraded.
+7. **Silence is not normal.** A station that stops reporting is treated as unknown, not as "nothing happened".
+8. **Site-agnostic.** The input is a series plus coordinates. Everything site-specific is learned at run time from data available for any point on Earth, because the final test site is hidden.
+9. **Everything runs on a laptop.** Python, CPU only, software-emulated trust anchor, no hardware.
 
 ## System overview
 
 ```mermaid
 flowchart LR
-    subgraph FIELD["Field: in-situ sensor node"]
-        TR["Transducers: waves, wind, pressure, temperature"]
+    subgraph FIELD["Field: in-situ weather station"]
+        TR["Sensors: temperature, humidity, wind, rain, solar radiation, pressure"]
         LOG["Data logger"]
-        SE["Sensor key (emulated secure element)"]
+        SE["Station key (emulated secure element)"]
         TR --> LOG --> SE
     end
 
     subgraph TEL["Telemetry (untrusted)"]
-        LINK["Satellite telemetry link"]
-        GW["Provider gateway"]
+        LINK["Cellular or low-power radio link"]
+        GW["Network gateway and cloud platform"]
         LINK --> GW
     end
 
-    subgraph SVC["Hazard service (defended)"]
+    subgraph SVC["Trust service (defended)"]
         VER["L1 Provenance verifier"]
-        PRE["Pre-processing and quality control"]
+        PRE["Quality control and alignment"]
         RES["Residual generator"]
         DS["Detector S: statistical"]
         DM["Detector M: learned"]
-        FUS["Fusion"]
+        FUS["Fusion and trust score"]
         POL["Response policy"]
-        HAZ["Hazard product generator"]
+        PROD["Decision product"]
         LEDGER["Tamper-evident ledger"]
         VER --> PRE --> RES
         RES --> DS --> FUS
         RES --> DM --> FUS
         VER --> FUS
-        FUS --> POL --> HAZ
+        FUS --> POL --> PROD
         POL --> LEDGER
     end
 
-    subgraph REF["Independent references"]
-        NB["Neighbouring sensors"]
-        EO["Satellite observations and model fields"]
+    subgraph REF["Independent context (official reference data)"]
+        PW["NASA POWER daily reference"]
+        S2["Sentinel-2 L2A indicators"]
     end
 
-    subgraph SHIP["Consumer"]
-        ALERT["Signed alert with provenance"]
-        BRIDGE["Vessel bridge"]
-        ALERT --> BRIDGE
+    subgraph USER["Consumer"]
+        OUT["Signed product with provenance"]
+        AN["Analyst: irrigation, drought, insurance"]
+        OUT --> AN
     end
 
     SE --> LINK
     GW --> VER
-    NB --> RES
-    EO --> RES
-    HAZ --> ALERT
+    PW --> RES
+    S2 --> RES
+    PROD --> OUT
 
-    A1(["P1: at the sensor"]) -.-> TR
+    A1(["P1: at the station"]) -.-> TR
     A2(["P2: on the telemetry"]) -.-> LINK
     A3(["P3: in the pipeline"]) -.-> GW
 ```
@@ -72,55 +74,68 @@ flowchart LR
 The same picture in plain text:
 
 ```
- transducers ─► logger ─► sign ─► satellite telemetry ─► gateway ─► verify ─► QC ─► residuals ─► detectors ─► fusion ─► policy ─► hazard product ─► signed alert ─► vessel
-      ▲                               ▲                     ▲                          ▲
-   P1: physical or              P2: inject, replay,    P3: modify stored         neighbours +
-   firmware compromise          modify, drop           or forwarded data         satellite reference
+ sensors ─► logger ─► sign ─► telemetry ─► platform ─► verify ─► QC + align ─► residuals ─► detectors ─► trust score ─► policy ─► product ─► analyst
+    ▲                            ▲            ▲                        ▲
+ P1: physical or            P2: inject,   P3: modify stored       NASA POWER +
+ firmware compromise        replay,       or forwarded data       Sentinel-2 L2A
+                            modify, drop
 ```
+
+## Two ways in
+
+| Mode | Input | Layers that apply | Used for |
+|---|---|---|---|
+| **Stream mode** | Signed records arriving one per day from an emulated station | L1, L2, L3 | The end-to-end prototype and the with/without comparison |
+| **File mode** | A plain daily series plus latitude and longitude | L2, L3 | The standard test and the held-out test, where the jury hands over a series with no signatures |
+
+File mode is one command: series in, per-day trust score, detected episodes (type, estimated onset, end) and recommended actions out. In the standard test the injected values are already inside the series, which is the situation of a compromised station: provenance cannot help, and detection carries the whole result. The report states this plainly.
 
 ## One reading, end to end
 
 ```mermaid
 sequenceDiagram
-    participant S as Buoy
+    participant S as Station
     participant T as Telemetry
     participant A as Attacker
-    participant H as Hazard service
+    participant H as Trust service
     participant R as References
-    participant V as Vessel
+    participant V as Analyst
 
-    Note over S,H: Enrolment (once): sensor public key registered and signed by the root
-    S->>T: Reading #1041 signed (waves 5.8 m, wind 24 m/s, pressure falling)
-    A-->>T: Replace with replayed calm reading from last week
-    T->>H: Replayed reading
+    Note over S,H: Enrolment (once): station public key and position registered and signed by the root
+    S->>T: Record #412 signed (daily values for 14 July)
+    A-->>T: Replace with last week's record #405
+    T->>H: Replayed record
     H->>H: L1: sequence number already seen -> REJECT
-    Note over H: Expected #1041 missing -> sensor marked SUSPECT
-    R->>H: Neighbour buoys and satellite pass show rough sea
-    H->>H: Hazard computed from trusted sources only
-    H->>V: Signed alert: severe sea state. Confidence DEGRADED (one sensor under attack)
-    Note over A,H: Variant: attacker controls the buoy firmware and signs false calm data
-    S->>H: Reading #1042 validly signed, waves 0.9 m
-    H->>H: L1 pass. L2: impossible drop. L3: contradicts neighbours and satellite
-    H->>H: Sensor QUARANTINED, reading excluded
-    H->>V: Alert unchanged. Hazard stays in force
+    Note over H: Expected #412 missing -> station flagged, verification requested
+    Note over A,H: Variant: attacker controls the logger and signs values raised by 12 %
+    S->>H: Records #413 onward, validly signed
+    H->>H: L1 pass. L2: every value in its normal range
+    R->>H: NASA POWER for the same days. Sentinel-2 pass on day 3
+    H->>H: L3: station-minus-reference residual shifts and stays shifted
+    H->>H: Trust falls day by day: de-weight, verification request, QUARANTINE
+    H->>V: Product computed from the reference, marked DEGRADED, with reason and estimated onset date
 ```
 
 ## Modules
 
 | Module | Responsibility | Input | Output |
 |---|---|---|---|
-| `data` | Load authentic in-situ records and reference data; checksum; station metadata | Dataset files | Time-indexed tables per station; reference fields |
-| `sensor` | Emulate a sensor node: replay authentic readings in time order, sign them | Station record, sensor key | Signed reading records |
-| `trust` | Root and sensor keys, enrolment, signing, verification, hash chain, replay state, ledger | Reading, keys | Signed record / verdict |
-| `transport` | Emulate telemetry at message level: loss, delay, reordering, batching | Records | Records as received |
+| `data` | NASA POWER client with cache; Sentinel-2 context extractor; station-series loaders; checksums | Coordinates, dates, files | Daily tables per site; reference and context tables |
+| `sensor` | Emulate a station: replay authentic readings in date order, sign them | Station record, station key | Signed reading records |
+| `trust` | Root and station keys, enrolment, signing, verification, hash chain, replay state, ledger | Reading, keys | Signed record / verdict |
+| `transport` | Emulate telemetry at message level: loss, delay, duplication, reordering | Records | Records as received |
 | `attacks` | Injection and evasion library, parameterised, at any of the three positions | Clean stream, config | Attacked stream + exact labels |
-| `processing` | Quality control, resampling, temporal model, all residuals | Verified readings, references | Residual vector per reading |
-| `detect` | Statistical detector, learned detector, fusion | Residuals, L1 verdict | Per-reading verdict + sensor state + reason |
-| `response` | Quarantine, substitution, policy, alert confidence | Verdicts | Accepted data set, actions |
-| `hazard` | Turn accepted data into a hazard level for an area; sign the alert | Accepted data | Signed alert with provenance |
+| `processing` | Quality control, alignment, calibration against the reference, all residuals | Readings, reference, context | Residual vector per reading |
+| `detect` | Statistical detector, learned detector, fusion, compromise probability, trust score | Residuals, L1 verdict | Per-reading probability + station trust + reason |
+| `response` | De-weighting, verification request, quarantine, alert, substitution | Trust scores | Accepted data set, actions |
+| `product` | Turn accepted data into a decision indicator for the site; sign it | Accepted data | Signed product with provenance |
 | `eval` | Scenario runner, metrics, resource measurement, figures | Scenario config | Tables and plots |
 
 Each module exposes plain functions over tables and arrays, so any stage can be tested alone and an injection can be inserted at any boundary.
+
+### The decision product
+
+A simple, documented indicator so that the effect of an attack can be measured where it matters: a **30-day water balance** (rainfall minus reference evapotranspiration, computed from temperature, humidity, wind and solar radiation with the standard FAO-56 method) mapped to a small number of levels. An irrigation advisory, a drought class and an index-insurance trigger are all thresholds on indicators of this kind. The contribution is trust in the inputs, not a new agronomic model.
 
 ## Trust anchor and provenance
 
@@ -129,22 +144,22 @@ Each module exposes plain functions over tables and arrays, so any stage can be 
 ```mermaid
 flowchart TD
     ROOT["Root key (Ed25519), offline, held by the network operator"]
-    SK["Sensor key, one per buoy, in an emulated secure element"]
-    HK["Hazard-service key"]
+    SK["Station key, one per station, in an emulated secure element"]
+    HK["Trust-service key"]
     REC["Signed reading"]
-    AL["Signed alert"]
-    ROOT -- "signs enrolment certificate (sensor id, location, validity)" --> SK
+    PR["Signed product"]
+    ROOT -- "signs enrolment certificate (station id, position, validity)" --> SK
     ROOT -- "signs service certificate" --> HK
     SK -- "signs" --> REC
-    HK -- "signs" --> AL
-    REC -. "hash referenced in" .-> AL
+    HK -- "signs" --> PR
+    REC -. "hash referenced in" .-> PR
 ```
 
 - **Root of trust:** an offline Ed25519 root key held by the network operator. It only signs certificates.
-- **Sensor identity:** each sensor has its own key pair generated on the device; the private key never leaves it. In the prototype this is a file-backed keystore behind a small `SecureElement` interface exposing only `sign` and `public_key` — the interface a hardware secure element would implement.
-- **Enrolment:** the root signs a certificate binding the sensor's public key to its identifier, deployment position and validity window. The hazard service keeps a registry of enrolled sensors.
-- **Revocation:** a sensor judged compromised is removed from the registry; its later readings are rejected at L1.
-- **Why one key per sensor:** compromising one buoy must not let the attacker speak for any other. It also means every false reading is attributable to a specific device.
+- **Station identity:** each station has its own key pair generated on the device; the private key never leaves it. In the prototype this is a file-backed keystore behind a small `SecureElement` interface exposing only `sign` and `public_key` — the interface a hardware secure element would implement.
+- **Enrolment:** the root signs a certificate binding the station's public key to its identifier, **its position** and a validity window. Position matters here more than usual: the reference and the satellite context are looked up by position, so a record that could claim a different place would be checked against the wrong witnesses.
+- **Revocation:** a station judged compromised is removed from the registry; its later readings are rejected at L1.
+- **Why one key per station:** compromising one station must not let the attacker speak for any other. It also means every false reading is attributable to a specific device.
 
 ### Signed reading record
 
@@ -152,87 +167,83 @@ flowchart TD
 |---|---|---|
 | `version` | 1 B | Format evolution |
 | `type` | 1 B | Reading, status, heartbeat |
-| `sensor_id` | 4 B | Which sensor |
-| `key_id` | 2 B | Which sensor key (rotation) |
+| `sensor_id` | 4 B | Which station |
+| `key_id` | 2 B | Which station key (rotation) |
 | `seq` | 4 B | Strictly increasing counter — ordering and replay protection |
-| `t_obs` | 8 B | Observation time at the sensor |
+| `t_obs` | 8 B | Observation date at the station |
 | `prev_hash` | 32 B | SHA-256 of the previous record — hash chain, detects gaps, reordering and history rewriting |
 | `payload_len` | 2 B | |
-| `payload` | variable | Measured values, fixed-point encoded, plus sensor status flags |
+| `payload` | variable | The day's measured values, fixed-point encoded, plus status flags |
 | `signature` | 64 B | Ed25519 over every field above |
 
-Fixed overhead is **118 bytes per record**. That is large next to a payload of a few dozen bytes, and buoy telemetry messages are small, so two modes are implemented and compared:
+Fixed overhead is **118 bytes per record**, measured and reported against the payload. At one record per day this is negligible on a cellular link. On low-power long-range radio, where a message can be limited to a few tens of bytes, it is not; a compact mode (truncated chain hash, one signature per batch of days) is described as an option and implemented only if time allows.
 
-| Mode | How | Overhead per reading | Cost |
-|---|---|---|---|
-| **Full** | Every reading individually signed and chained | 118 B | Highest bandwidth |
-| **Compact** | Chain hash truncated; one signature covers a batch of *N* readings | Falls roughly as 1/*N* | A tampered reading is only caught when its batch closes; one lost reading invalidates the batch unless handled |
-
-The measured trade-off between overhead and time-to-detect goes in the report. It is a real engineering decision for constrained sensors and a good place to show judgement.
-
-### Gateway verification algorithm
+### Verification algorithm
 
 ```
 1. Parse record. Malformed                    -> REJECT (malformed)
 2. sensor_id not in registry, or revoked,
-   or certificate outside validity             -> REJECT (unknown sensor)
-3. Verify signature with the sensor's key      -> REJECT (forged or modified)
-4. seq <= last accepted seq for this sensor    -> REJECT (replay)
+   or certificate outside validity             -> REJECT (unknown station)
+3. Verify signature with the station's key     -> REJECT (forged or modified)
+4. seq <= last accepted seq for this station   -> REJECT (replay)
 5. t_obs implausible versus arrival time
    and expected reporting cadence              -> REJECT (stale) or FLAG (delayed)
 6. prev_hash != hash of last accepted record   -> ACCEPT, raise GAP (readings missing)
 7. Persist seq and hash; pass reading to processing
 ```
 
-Per-sensor persistent state is two values: `last_seq` and `last_hash`.
+Per-station persistent state is two values: `last_seq` and `last_hash`.
 
 ### Cadence watchdog
 
-Sensors report on a fixed schedule. If no valid record arrives within the expected interval plus a margin, the sensor is marked **silent**. Silence removes the sensor from hazard computation and lowers alert confidence; it is never interpreted as calm conditions.
+Stations report once a day. If no valid record arrives within the expected interval plus a margin, the station is marked **silent**. Silence removes the station's weight from the product and lowers confidence; it is never interpreted as an uneventful day.
 
-### Provenance through to the alert
+### Provenance through to the product
 
-The hazard service signs each alert together with a compact provenance record:
+The trust service signs each product together with a compact provenance record:
 
 ```
-hazard:         type, level, area, valid period
-inputs:         list of (sensor_id, seq range, chain hash) actually used
-excluded:       list of (sensor_id, reason) quarantined, silent or rejected
-references:     satellite / model products consulted, with product time and hash
+product:        indicator, level, site, period
+inputs:         list of (sensor_id, seq range, chain hash) used, with the weight given to each
+excluded:       list of (sensor_id, reason, estimated onset) quarantined, silent or rejected
+references:     NASA POWER request (parameters, point, dates, API version, retrieval time,
+                SHA-256 of the response); Sentinel-2 product identifiers, sensing times and
+                the hash of the indicators derived from them
 processing:     ordered steps (name, version, parameters hash)
 confidence:     TRUSTED or DEGRADED, with reason
 ```
 
-A vessel, or an auditor afterwards, can see exactly which measurements justified an alert, which were set aside and why. This is the "origin, time, integrity and processing history" the brief asks for.
+An analyst, or an auditor afterwards, can see exactly which measurements and which reference data justified a decision, which were set aside and why. This is the "origin, time, integrity and processing history" the brief asks for — applied to the reference data as well as to the sensor.
 
 ### Tamper-evident ledger
 
-Accepted records, verdicts and issued alerts are appended to a hash-chained log. Anyone holding a later chain head can prove that earlier entries were not altered or removed. This addresses an attacker inside the pipeline (P3) rewriting stored data after verification.
+Accepted records, trust scores, actions and issued products are appended to a hash-chained log. Anyone holding a later chain head can prove that earlier entries were not altered or removed. This addresses an attacker inside the pipeline (P3) rewriting stored data after verification.
 
 ## Detection layers and fusion
 
 | Layer | Evidence | Catches | Blind to |
 |---|---|---|---|
-| **L1 Provenance** | Signature, sequence, chain, cadence | Forgery, modification and replay in transit or in the pipeline; suppression | A compromised or physically deceived sensor — the data is validly signed |
-| **L2 Single-sensor signal analysis** | The sensor's own history, noise character and physics between its variables | Bias, scaling, freeze, spikes, crude replay, impossible dynamics | A slow, physically consistent manipulation |
-| **L3 Cross-source consistency** | Neighbouring sensors; satellite observations; model fields | A sensor that disagrees with independent witnesses — including validly signed, internally plausible lies | Coordinated manipulation of many sensors; gaps in satellite coverage |
+| **L1 Provenance** | Signature, sequence, chain, cadence | Forgery, modification and replay in transit or in the pipeline; suppression | A compromised or physically deceived station — the data is validly signed |
+| **L2 Single-sensor analysis** | The station's own history, the season, the physics between its variables, exact repeats of its own past | Freeze, spikes, impossible values, crude replay, one variable changed without the others | A small bias, a slow drift, a careful replay — all look like weather |
+| **L3 Context consistency** | NASA POWER reference for the site; Sentinel-2 L2A indicators | A station that drifts away from independent witnesses, however the lie was made | Changes smaller than the reference's own error; variables the reference represents poorly |
 
-Per-reading verdict and sensor state:
+### Compromise probability and trust score
 
-| Verdict | Condition | Effect |
+- Each detector turns the residuals of a reading into an anomaly score.
+- Fusion maps the scores to a **compromise probability** for that reading, calibrated on validation data so that "0.3" means what it says.
+- Each station carries a **trust score** between 0 and 1. It falls quickly when probabilities are high and recovers slowly when they return to normal.
+
+| Trust band | State | Response |
 |---|---|---|
-| **ACCEPT** | L1 pass, L2 and L3 normal | Used for hazard computation |
-| **SUSPECT** | L1 pass, but L2 or L3 anomalous; or chain gap | Excluded from any computation that would lower a hazard; logged; counts toward quarantine |
-| **REJECT** | L1 fail | Discarded; logged; link or pipeline attack indicator raised |
+| High | **Trusted** | Data used at full weight |
+| Reduced | **De-weighted** | The station's weight in the fused estimate falls with its trust; a **verification request** is raised |
+| Low | **Quarantined** | Data excluded; values substituted from the calibrated reference with wider uncertainty; operator **alert** with the reason and the estimated onset date |
+| — | **Silent** | Cadence watchdog expired; excluded; confidence lowered |
+| — | **Revoked** | Operator decision; rejected at L1 |
 
-| Sensor state | Condition | Effect |
-|---|---|---|
-| **Trusted** | Normal | Used |
-| **Quarantined** | Sustained SUSPECT verdicts | Excluded; value substituted from neighbours and satellite reference; operator notified |
-| **Silent** | Cadence watchdog expired | Excluded; confidence lowered |
-| **Revoked** | Operator decision | Rejected at L1 |
+A record that fails L1 is rejected outright and never reaches the score. Band boundaries are chosen on validation data from the trade-off between latency and false alarms, then frozen.
 
-Alert confidence is **TRUSTED** when enough trusted sensors and references agree, otherwise **DEGRADED** with a stated reason. The asymmetric rule applies last: a hazard level may only be lowered on the strength of ACCEPTed readings from Trusted sensors.
+Product confidence is **TRUSTED** when the data behind it comes from trusted stations, otherwise **DEGRADED** with a stated reason. A decision that would change because of a reading from a station that is not trusted is held as pending verification.
 
 Detector details are in [04-signal-processing-and-detection.md](04-signal-processing-and-detection.md).
 
@@ -242,15 +253,17 @@ Detector details are in [04-signal-processing-and-detection.md](04-signal-proces
 |---|---|---|
 | Language | Python 3.11+ | Team familiarity, reproducibility, scientific stack |
 | Time series and numerics | pandas, NumPy, SciPy | Standard |
-| Reference data | xarray, netCDF4 | Standard for gridded satellite and model products |
+| Reference data | Plain HTTP client for the NASA POWER API, with an on-disk cache | No account or key needed; small JSON responses |
+| Satellite context | A catalogue client and a raster reader to read small windows of Sentinel-2 L2A, or the Copernicus Data Space statistics service | Only a few pixels around the site are needed, never whole tiles |
+| Change points | `ruptures` | Listed in the official resources |
+| Anomaly detection | PyOD, scikit-learn | Listed in the official resources; CPU-only, small models |
 | Crypto | `cryptography` or PyNaCl (Ed25519, SHA-256) | Standard, audited, fast, small signatures |
-| ML | scikit-learn | CPU-only, small models, easy to reproduce |
 | Config | YAML scenario files | Every experiment is a file, not a code edit |
 | Tests | pytest | |
 | Plots | matplotlib | |
 | Packaging | pinned `requirements.txt`; optional container file | One-command setup |
 
-Deliberately avoided for Phase 1: deep-learning frameworks, GPUs, real sensor hardware, radio simulation. They add risk without adding points.
+Deliberately avoided for Phase 1: deep-learning frameworks, GPUs, real sensor hardware, radio simulation, downloading full satellite tiles. They add risk without adding points.
 
 ## Repository layout
 
@@ -261,20 +274,22 @@ Deliberately avoided for Phase 1: deep-learning frameworks, GPUs, real sensor ha
 ├── docs/                      these documents
 ├── scenarios/                 YAML: standard scenario, injection suite, evasion suite
 ├── src/sensorguard/
-│   ├── data/                  in-situ and reference loaders, checksums, station metadata
-│   ├── sensor/                sensor node emulation
+│   ├── data/                  NASA POWER client, Sentinel-2 context, station loaders, checksums
+│   ├── sensor/                station emulation
 │   ├── trust/                 keys, enrolment, sign, verify, chain, ledger
 │   ├── transport/             telemetry emulation
 │   ├── attacks/               injection and evasion library
-│   ├── processing/            QC, temporal model, residuals
-│   ├── detect/                statistical, learned, fusion
-│   ├── response/              quarantine, substitution, policy
-│   ├── hazard/                hazard level, signed alert
+│   ├── processing/            QC, alignment, calibration, residuals
+│   ├── detect/                statistical, learned, fusion, trust score
+│   ├── response/              de-weighting, verification, quarantine, alert
+│   ├── product/               decision indicator, signed product
 │   └── eval/                  runner, metrics, resources, figures
 ├── scripts/
-│   ├── fetch_data             download and verify datasets
+│   ├── fetch_data             download, cache and verify datasets
+│   ├── assess                 file mode: series + coordinates in, trust scores out
 │   └── run_all                reproduce every table and figure
 ├── tests/
+├── data/cache/                cached reference responses and derived context tables, with hashes
 ├── results/                   generated; not committed
 └── report/                    report source and figures
 ```
@@ -285,9 +300,11 @@ Deliberately avoided for Phase 1: deep-learning frameworks, GPUs, real sensor ha
 
 Stated openly in the report so the jury sees them as choices, not gaps.
 
-- Sensors are emulated by replaying authentic historical records in time order. No physical sensor is used.
-- Telemetry is modelled at message level (loss, delay, reordering), not at radio level.
+- Stations are emulated by replaying authentic historical records in date order. No physical sensor is used.
+- Telemetry is modelled at message level (loss, delay, duplication, reordering), not at radio level.
 - The secure element is emulated in software behind a hardware-shaped interface.
-- Attacks are injected into authentic clean records. This gives exact labels; it also means our attacker is only as clever as our injection library, which is why evasion and a held-out injection type are tested.
-- The hazard rule is a simple, documented threshold scheme. The contribution is trust in the inputs, not a new forecasting method.
-- Confidentiality is out of scope: ocean observations are public.
+- Attacks are injected into authentic clean records. This gives exact labels; it also means our attacker is only as clever as our injection library, which is why evasion, held-out sites and a held-out injection type are tested.
+- Cadence is daily, because the official reference is daily. Detection latency is therefore counted in days.
+- The decision product is a simple, documented indicator. The contribution is trust in the inputs.
+- Reference data needs a network connection the first time; afterwards everything runs from the local cache.
+- Confidentiality is out of scope: weather observations are public.
