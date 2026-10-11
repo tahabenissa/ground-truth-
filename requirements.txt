@@ -1,0 +1,13 @@
+# Libraries named in docs/02-architecture.md. Versions are not pinned yet:
+# pin them when the first environment is built.
+numpy
+pandas
+scipy
+requests
+pyyaml
+ruptures
+pyod
+scikit-learn
+cryptography
+matplotlib
+pytest

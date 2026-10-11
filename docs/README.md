@@ -13,6 +13,10 @@ One-sentence pitch: *field weather stations are the ground truth behind irrigati
 | [04-signal-processing-and-detection.md](04-signal-processing-and-detection.md) | Calibration against the reference, residuals, statistical and ML detectors, trust score, response |
 | [05-evaluation-plan.md](05-evaluation-plan.md) | Data, the standard scenario, baselines, metrics, how each number is measured |
 | [06-project-plan.md](06-project-plan.md) | Schedule to 2 November, workstreams, risks, questions for the organizers |
+| [cahier_des_charges.pdf](cahier_des_charges.pdf) | Project specification for Phase 1: goals, scope, requirements, tests, risks |
+| [guard_architecture.pdf](guard_architecture.pdf) | The architecture as seven layers, in plain words, on four pages |
+| [code-architecture.pdf](code-architecture.pdf) | The repository and package layout, file by file, with the owner of each file |
+| [project-plan-4-members.pdf](project-plan-4-members.pdf) | The plan for a team of four: one role each, week by week |
 
 ## Read this first
 

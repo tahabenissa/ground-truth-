@@ -271,9 +271,13 @@ Deliberately avoided for Phase 1: deep-learning frameworks, GPUs, real sensor ha
 .
 ├── README.md                  quick start, one-command reproduction
 ├── requirements.txt           pinned versions
+├── pyproject.toml             makes the package installable
 ├── docs/                      these documents
-├── scenarios/                 YAML: standard scenario, injection suite, evasion suite
+├── config/variables.yaml      variable names, units, POWER parameters, physical limits
+├── scenarios/                 YAML: sites, standard scenario, injection suite, evasion suite
 ├── src/sensorguard/
+│   ├── schema.py              the four agreed formats, in one place
+│   ├── pipeline.py            wires the stages for file mode and stream mode
 │   ├── data/                  NASA POWER client, Sentinel-2 context, station loaders, checksums
 │   ├── sensor/                station emulation
 │   ├── trust/                 keys, enrolment, sign, verify, chain, ledger
@@ -290,9 +294,13 @@ Deliberately avoided for Phase 1: deep-learning frameworks, GPUs, real sensor ha
 │   └── run_all                reproduce every table and figure
 ├── tests/
 ├── data/cache/                cached reference responses and derived context tables, with hashes
+├── data/raw/                  downloaded station files; not committed
+├── keys/                      generated station and root keys; not committed
 ├── results/                   generated; not committed
 └── report/                    report source and figures
 ```
+
+The file names inside each folder, and the owner of each file, are in [code-architecture.pdf](code-architecture.pdf).
 
 `sensorguard` is a neutral placeholder name; rename freely as long as it identifies no one.
 

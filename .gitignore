@@ -1,0 +1,19 @@
+# Generated or secret: never committed
+/results/*
+/data/raw/*
+/keys/*
+!.gitkeep
+.env
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+
+# Local editor state
+.obsidian/
