@@ -42,6 +42,21 @@ def _cache_name(lat: float, lon: float, start: str, end: str) -> str:
     return f"power_{lat:.3f}_{lon:.3f}_{start}_{end}.json"
 
 
+def power_cache_name(lat: float, lon: float, start: str, end: str) -> str:
+    """Return the cache filename for one POWER point request.
+
+    ``start`` and ``end`` accept the same date forms as
+    :func:`fetch_power_daily`.  The batch acquisition script uses this helper
+    to report whether a response came from an already verified cache entry.
+    """
+    return _cache_name(
+        lat,
+        lon,
+        _to_yyyymmdd(start),
+        _to_yyyymmdd(end),
+    )
+
+
 def _download(lat: float, lon: float, start: str, end: str) -> bytes:
     params = {
         "parameters": ",".join(VARIABLES),
@@ -89,6 +104,16 @@ def fetch_power_daily(
     path = load_if_valid(cache_dir, name)
     if path is not None:
         return parse_power_json(path.read_bytes())
+
+    # Do not replace a raw response whose fingerprint no longer matches.  It
+    # is evidence of what was downloaded and needs an explicit investigation
+    # or removal, rather than a silent replacement by a new API response.
+    raw_path = Path(cache_dir) / name
+    if raw_path.exists():
+        raise ValueError(
+            f"Cached POWER response {raw_path} has no valid checksum; "
+            "refusing to overwrite raw source data."
+        )
 
     if offline:
         raise FileNotFoundError(
