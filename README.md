@@ -27,3 +27,28 @@ The tool signs every weather-station reading, compares the station with NASA POW
 ```
 
 The file-by-file layout and who owns what are in [docs/code-architecture.pdf](docs/code-architecture.pdf). Start reading at [docs/README.md](docs/README.md).
+
+## NASA POWER reference acquisition
+
+The F1 data workflow reads approved sites from `scenarios/sites.yaml`, uses the
+existing NASA POWER client, and caches exact JSON responses with SHA-256
+manifests in `data/raw/power/`. The committed configuration intentionally has
+no sites until the team approves coordinates, date ranges, and roles.
+
+After installing the package in the active environment, run:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\fetch_data.py
+```
+
+For a strictly no-network run that requires an already valid cache entry:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\fetch_data.py --offline
+```
+
+Run the focused acquisition tests without contacting NASA:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\test_data_power.py tests\test_data_sites.py
+```
