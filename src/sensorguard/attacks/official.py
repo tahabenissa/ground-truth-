@@ -9,13 +9,16 @@ Command line (one scenario file, one input series):
 
     python -m sensorguard.attacks.official \
         --scenario scenarios/standard/step_12pct.yaml \
-        --input data/raw/site.csv --out results/attacks/site
+        --input data/raw/semiarid.csv --out results/attacks/semiarid/step --clean
+
+Add --only "T2M,up,value" to run some settings only, --list to see their names.
 """
 
 from __future__ import annotations
 
 import argparse
 import itertools
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -196,10 +199,22 @@ def draw_onset(index: pd.DatetimeIndex, rng: np.random.Generator, episode_days: 
     return index[int(rng.integers(earliest, latest + 1))]
 
 
+def _tag(key: str, value) -> str:
+    """How one swept setting appears in a run name."""
+    if key == "sign":
+        return "up" if value > 0 else "down"
+    if key == "ramp_days":
+        return f"ramp{value}"
+    if key == "source_offset_days":
+        return f"back{value}"
+    return str(value)
+
+
 def expand(cfg: dict) -> list[dict]:
     """Turn one scenario file into the list of runs it describes.
 
     Every key under ``sweep`` holds a list; each combination, for each seed, is one run.
+    The run name lists its settings, e.g. ``T2M-up-value-ramp30-seed0`` or ``back7-seed0``.
     """
     sweep = cfg.get("sweep", {})
     keys = list(sweep)
@@ -209,9 +224,17 @@ def expand(cfg: dict) -> list[dict]:
             run = {k: v for k, v in cfg.items() if k not in ("sweep", "seeds")}
             run.update(dict(zip(keys, combo)))
             run["seed"] = int(seed)
-            run["run_id"] = "-".join([cfg["attack"], *(str(v) for v in combo), f"seed{seed}"])
+            run["run_id"] = "-".join([*(_tag(k, v) for k, v in zip(keys, combo)), f"seed{seed}"])
             runs.append(run)
     return runs
+
+
+def select(runs: list[dict], only: str | None) -> list[dict]:
+    """Keep the runs whose name contains every comma-separated tag, e.g. "T2M,up,value"."""
+    if not only:
+        return runs
+    wanted = {t.strip() for t in only.split(",") if t.strip()}
+    return [r for r in runs if wanted <= set(r["run_id"].split("-"))]
 
 
 def apply_scenario(df: pd.DataFrame, run: dict) -> AttackResult:
@@ -256,15 +279,31 @@ def load_series(path: str | Path) -> pd.DataFrame:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Inject an official attack scenario into a clean daily series.")
     p.add_argument("--scenario", required=True, help="YAML file in scenarios/")
-    p.add_argument("--input", required=True, help="clean daily CSV, first column = date")
-    p.add_argument("--out", required=True, help="output folder")
+    p.add_argument("--input", help="clean daily CSV, first column = date")
+    p.add_argument("--out", help="output folder")
+    p.add_argument("--list", action="store_true", help="only print the setting names in the scenario and stop")
+    p.add_argument("--only", help='run only the settings whose name has all these tags, e.g. "T2M,up,value"')
+    p.add_argument("--clean", action="store_true", help="delete the output folder first, so no old runs are left")
     a = p.parse_args(argv)
 
     cfg = yaml.safe_load(Path(a.scenario).read_text(encoding="utf-8"))
+    if a.list:
+        names = [r["run_id"] for r in select(expand(cfg), a.only)]
+        print("\n".join(names))
+        print(f"({len(names)} settings)")
+        return 0
+    if not a.input or not a.out:
+        p.error("--input and --out are needed to run (or use --list)")
     df = load_series(a.input)
     out = Path(a.out)
+    if a.clean and out.exists():
+        shutil.rmtree(out)
+    runs = select(expand(cfg), a.only)
+    if not runs:
+        print(f"no run matches --only {a.only!r}", file=sys.stderr)
+        return 1
     rows = []
-    for run in expand(cfg):
+    for run in runs:
         wanted = run.get("variables")
         wanted = [wanted] if isinstance(wanted, str) else (wanted or [])
         missing = [v for v in wanted if v not in df.columns]

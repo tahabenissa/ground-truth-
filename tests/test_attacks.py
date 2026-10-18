@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from sensorguard.attacks.labels import base_quantity, check_daily, empty_labels
-from sensorguard.attacks.official import apply_scenario, drift, expand, main, replay, step_bias
+from sensorguard.attacks.official import apply_scenario, drift, expand, main, replay, select, step_bias
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -214,3 +214,31 @@ def test_command_line_is_reproducible(clean, tmp_path):
     assert len(files) == 3 * 3 * 2 + 1
     for f in files:
         assert (tmp_path / "a" / f).read_bytes() == (tmp_path / "b" / f).read_bytes()
+
+
+def test_run_names_are_readable():
+    cfg = yaml.safe_load((ROOT / "scenarios" / "standard" / "drift_15pct.yaml").read_text(encoding="utf-8"))
+    names = {r["run_id"] for r in expand(cfg)}
+    assert "T2M-up-value-ramp30-seed0" in names
+    assert "RH2M-down-std-ramp90-seed2" in names
+    cfg = yaml.safe_load((ROOT / "scenarios" / "standard" / "replay_7d.yaml").read_text(encoding="utf-8"))
+    assert {r["run_id"] for r in expand(cfg)} >= {"back7-seed0", "back364-seed2"}
+
+
+def test_select_keeps_only_matching_runs():
+    cfg = yaml.safe_load((ROOT / "scenarios" / "standard" / "step_12pct.yaml").read_text(encoding="utf-8"))
+    runs = select(expand(cfg), "T2M,up,value")
+    assert [r["run_id"] for r in runs] == ["T2M-up-value-seed0", "T2M-up-value-seed1", "T2M-up-value-seed2"]
+    assert select(expand(cfg), None) == expand(cfg)
+    assert select(expand(cfg), "nothing") == []
+
+
+def test_clean_removes_old_runs(clean, tmp_path):
+    csv = tmp_path / "site.csv"
+    clean.to_csv(csv)
+    scenario = str(ROOT / "scenarios" / "standard" / "replay_7d.yaml")
+    out = tmp_path / "out"
+    main(["--scenario", scenario, "--input", str(csv), "--out", str(out)])
+    (out / "old-run").mkdir()
+    main(["--scenario", scenario, "--input", str(csv), "--out", str(out), "--only", "back7", "--clean"])
+    assert sorted(p.name for p in out.iterdir() if p.is_dir()) == ["back7-seed0", "back7-seed1", "back7-seed2"]
