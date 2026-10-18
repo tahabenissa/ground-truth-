@@ -1,13 +1,16 @@
 # Libraries named in docs/02-architecture.md. Versions are not pinned yet:
 # pin them when the first environment is built.
-numpy
-pandas
+
 scipy
-requests
-pyyaml
 ruptures
 pyod
 scikit-learn
 cryptography
-matplotlib
-pytest
+ksmesopy==0.7.3
+matplotlib==3.11.2
+numpy==2.5.4
+pandas==3.0.6
+pytest==9.1.1
+python-dotenv==1.2.4
+pyyaml==6.0.3
+requests==2.34.2
