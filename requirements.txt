@@ -11,3 +11,4 @@ scikit-learn
 cryptography
 matplotlib
 pytest
+ksmesopy0.7.3
