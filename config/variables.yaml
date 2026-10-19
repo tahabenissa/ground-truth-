@@ -1,1 +1,24 @@
-# Variable names, units, POWER parameters, physical limits.
+# Source of truth for column names and units: src/sensorguard/schema.py
+# This file holds only the POWER parameter mapping and physical limits.
+# Limits are PROPOSED; M2 confirms before cleaning uses them.
+variables:
+  temp_c:
+    power_parameter: T2M
+    min: -60.0
+    max: 60.0
+  humidity_pct:
+    power_parameter: RH2M
+    min: 0.0
+    max: 100.0
+  wind_ms:
+    power_parameter: WS2M
+    min: 0.0
+    max: 60.0
+  rain_mm:
+    power_parameter: PRECTOTCORR
+    min: 0.0
+    max: 500.0
+  solar_mj_m2_day:
+    power_parameter: ALLSKY_SFC_SW_DWN
+    min: 0.0
+    max: 40.0

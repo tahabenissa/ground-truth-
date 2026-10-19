@@ -14,4 +14,30 @@
 #     start: "YYYY-MM-DD"
 #     end: "YYYY-MM-DD"
 #     role: development  # or held_out
-sites: []
+sites:
+  - id: site_a
+    network: azmet
+    station_ref: Bonita
+    latitude: 32.480
+    longitude: -109.930
+    start: "2023-01-01"
+    end: "2024-12-31"
+    role: development
+
+  - id: site_b
+    network: fawn
+    station_ref: Okahumpka
+    latitude: 28.68165
+    longitude: -81.88565
+    start: "2023-01-01"
+    end: "2024-12-31"
+    role: development
+
+  - id: site_c
+    network: kansas_mesonet
+    station_ref: Manhattan
+    latitude: 39.20857
+    longitude: -96.59169
+    start: "2023-01-01"
+    end: "2024-12-31"
+    role: development

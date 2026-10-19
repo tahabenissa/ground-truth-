@@ -12,7 +12,7 @@ Access date: 2026-10-18.
 | Site | Role | Network | Climate | Station | Latitude | Longitude |
 |---|---|---|---|---|---|---|
 | `site_a` | development | AZMET (Arizona) | dry | TO DECIDE WITH TEAM (id or neutral) | 32.480 | -109.930 |
-| `site_b` | development | FAWN (Florida) | humid | TO DECIDE WITH TEAM | 28.68165 | 81.88565 |
+| `site_b` | development | FAWN (Florida) | humid | TO DECIDE WITH TEAM | 28.68165 | -81.88565 |
 | `site_c` | development | Kansas Mesonet | continental | TO DECIDE WITH TEAM | 39.20857 | -96.59169 |
 
 Held-out sites (never used to build or tune, Q6): not chosen yet.
