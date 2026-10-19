@@ -1,6 +1,5 @@
 # Generated or secret: never committed
-/results/*
-/data/raw/*
+
 /keys/*
 !.gitkeep
 .env
