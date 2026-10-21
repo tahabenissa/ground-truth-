@@ -15,10 +15,14 @@ scenario_drift  := scenarios/standard/drift_15pct.yaml
 scenario_replay := scenarios/standard/replay_7d.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help list settings data test attack attack-data attacks-all clean plot check-data check-attack
+.PHONY: help install list settings data test trust-test l1 l1-gui attack attack-data attacks-all clean plot check-data check-attack
+
+# layer-1 demo: forged | modified | replay | dropped | silent
+L1_ATTACKS := forged modified replay dropped silent
 
 help:
 	@echo.
+	@echo   mingw32-make install                               create .venv and install the requirements
 	@echo   mingw32-make list                                  show the data files and the attacks
 	@echo   mingw32-make settings ATTACK=step                  show the setting names of an attack
 	@echo   mingw32-make attack DATA=semiarid ATTACK=step      run one attack on one data file
@@ -30,7 +34,11 @@ help:
 	@echo   mingw32-make clean DATA=semiarid                   delete the results of one data file
 	@echo   mingw32-make clean DATA=semiarid ATTACK=step       delete one attack of one data file
 	@echo   mingw32-make data                                  download the 3 test sites from NASA POWER
+	@echo   mingw32-make l1                                     send records and watch layer 1 catch every attack
+	@echo   mingw32-make l1 ATTACK=replay                      run one layer-1 attack (forged modified replay dropped silent)
+	@echo   mingw32-make l1-gui                                open the clickable layer-1 control panel
 	@echo   mingw32-make test                                  run the attack tests
+	@echo   mingw32-make trust-test                            run the layer-1 (trust) tests
 	@echo.
 
 list:
@@ -40,11 +48,33 @@ list:
 settings: check-attack
 	@$(PY) -m sensorguard.attacks.official --scenario $(scenario_$(ATTACK)) --list $(if $(ONLY),--only $(ONLY))
 
+# create the venv if missing, then install my branch's pinned requirements + the package
+install:
+	python -m venv .venv
+	$(PY) -m pip install --upgrade pip
+	$(PY) -m pip install -r member3/requirements.txt
+	$(PY) -m pip install -e .
+	@echo installed - try: mingw32-make test
+
 data:
 	$(PY) member3/fetch_power.py $(DATA_DIR)
 
 test:
 	$(PY) -m pytest tests/test_attacks.py -q
+
+trust-test:
+	$(PY) -m pytest tests/test_trust.py -q
+
+# layer-1 pipeline demo: send data, see it accepted, then caught.
+#   mingw32-make l1                 honest stream + every attack
+#   mingw32-make l1 ATTACK=replay   just one attack
+l1:
+	$(if $(ATTACK),$(if $(filter $(ATTACK),$(L1_ATTACKS)),,$(error ATTACK=$(ATTACK) unknown - one of: $(L1_ATTACKS))))
+	$(PY) -m sensorguard.trust.demo $(if $(ATTACK),--attack $(ATTACK))
+
+# clickable control panel (Tkinter): send records, click attacks, see verdicts
+l1-gui:
+	$(PY) member3/l1_gui.py
 
 # --- running attacks ----------------------------------------------------------
 # run__<data>__<attack> runs one attack on one data file.
