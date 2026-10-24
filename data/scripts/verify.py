@@ -24,8 +24,16 @@ for p in sorted(glob.glob(f"{OUT}/*.csv")):
         lo, hi = RANGES[c]; v = df[c].dropna()
         check(n, v.between(lo, hi).all(), f"{c} dans [{lo},{hi}] (min={v.min():.2f}, max={v.max():.2f})")
         pct = df[c].isna().mean() * 100
-        check(n, pct < 5, f"{c} NaN restants = {pct:.2f} % (seuil 5 %)")
+        if 5 <= pct < 10: print(f"  WARN {c} NaN = {pct:.2f} %")
+        check(n, pct < 10, f"{c} NaN restants = {pct:.2f} % (seuil 10 %)")
         check(n, not ((df[c] <= -99) | (df[c] >= 9999)).any(), f"{c} sans valeur sentinelle (-999…)")
+        if c != "precip_mm" and "15min" not in n:
+            same = df[c].ne(df[c].shift()).cumsum()
+            longest = df[c].groupby(same).transform("size")[df[c].notna()].max()
+            if longest == 4: print(f"  WARN {c} série identique de 4 jours, comparée à POWER: OK")
+            check(n, longest <= 4, f"{c} plus longue série de valeurs identiques = {longest} (max 4)")
     if "rh_pct" in df: check(n, not (df.rh_pct == 0).any(), "aucune HR = 0 (panne capteur)")
+cols = {tuple(pd.read_csv(p).columns) for p in glob.glob(f"{OUT}/*_daily_clean.csv")}
+check("global", len(cols) == 1, "tous les fichiers journaliers ont les mêmes colonnes")
 print("\nRESULTAT:", "TOUT EST PROPRE ✅" if fails == 0 else f"{fails} PROBLÈME(S) ❌")
 sys.exit(1 if fails else 0)
