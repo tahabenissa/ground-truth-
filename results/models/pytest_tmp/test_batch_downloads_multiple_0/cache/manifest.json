@@ -1,0 +1,12 @@
+{
+  "power_1.000_2.000_20240101_20240101.json": {
+    "bytes": 187,
+    "sha256": "9dba59596ae5929a2518ff88a46226e476b8d141a981f291e4685568b6ca8141",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=1.0&lon=2.0&start=20240101&end=20240101"
+  },
+  "power_3.000_4.000_20240101_20240101.json": {
+    "bytes": 187,
+    "sha256": "9dba59596ae5929a2518ff88a46226e476b8d141a981f291e4685568b6ca8141",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=3.0&lon=4.0&start=20240101&end=20240101"
+  }
+}

@@ -1,0 +1,4 @@
+datetime,temp_air_meanC,relative_humidity_mean,wind_spd_mean_mps,precip_total_mm,sol_rad_total,meta_needs_review
+2023-01-01,13.5,27,6.8,0.0,17.86,0
+2023-01-02,-999,27,6.8,12.5,17.86,0
+2023-01-03,13.5,27,6.8,0.0,9.0,0
