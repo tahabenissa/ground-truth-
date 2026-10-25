@@ -313,6 +313,7 @@ def test_ledger_detects_altered_entry():
     led.append(b"a"); led.append(b"b"); led.append(b"c")
     led._entries[1] = replace(led._entries[1], payload=b"B")   # rewrite stored data
     assert not led.verify()
+    assert led.first_broken() == 1                               # points at the rewrite
 
 def test_ledger_detects_removed_entry():
     led = trust.Ledger()

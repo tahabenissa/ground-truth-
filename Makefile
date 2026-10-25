@@ -15,7 +15,7 @@ scenario_drift  := scenarios/standard/drift_15pct.yaml
 scenario_replay := scenarios/standard/replay_7d.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help install list settings data test trust-test l1 l1-gui attack attack-data attacks-all clean plot check-data check-attack
+.PHONY: help install list settings data test trust-test pipeline-test l1 l1-gui pipeline-gui attack attack-data attacks-all clean plot check-data check-attack
 
 # layer-1 demo: forged | modified | replay | dropped | silent
 L1_ATTACKS := forged modified replay dropped silent
@@ -37,8 +37,10 @@ help:
 	@echo   mingw32-make l1                                     send records and watch layer 1 catch every attack
 	@echo   mingw32-make l1 ATTACK=replay                      run one layer-1 attack (forged modified replay dropped silent)
 	@echo   mingw32-make l1-gui                                open the clickable layer-1 control panel
+	@echo   mingw32-make pipeline-gui                          run the whole chain on real data: data, attack, layer 1, residuals
 	@echo   mingw32-make test                                  run the attack tests
 	@echo   mingw32-make trust-test                            run the layer-1 (trust) tests
+	@echo   mingw32-make pipeline-test                         run the end-to-end pipeline tests
 	@echo.
 
 list:
@@ -65,6 +67,9 @@ test:
 trust-test:
 	$(PY) -m pytest tests/test_trust.py -q
 
+pipeline-test:
+	$(PY) -m pytest tests/test_pipeline.py -q
+
 # layer-1 pipeline demo: send data, see it accepted, then caught.
 #   mingw32-make l1                 honest stream + every attack
 #   mingw32-make l1 ATTACK=replay   just one attack
@@ -75,6 +80,10 @@ l1:
 # clickable control panel (Tkinter): send records, click attacks, see verdicts
 l1-gui:
 	$(PY) member3/l1_gui.py
+
+# the whole chain on real data (Tkinter): data -> attack -> layer 1 -> residuals -> screen
+pipeline-gui:
+	$(PY) member3/pipeline_gui.py
 
 # --- running attacks ----------------------------------------------------------
 # run__<data>__<attack> runs one attack on one data file.
