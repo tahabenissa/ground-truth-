@@ -1,0 +1,228 @@
+{
+  "fit_calendar_days": 1095,
+  "fit_end": "2023-12-31",
+  "fit_start": "2021-01-01",
+  "mode": "full_train",
+  "variables": {
+    "precip_mm": {
+      "global": {
+        "available": true,
+        "fit_days": 352,
+        "offset": -1.344815807789096,
+        "rainy_days": 352,
+        "spread": 1.3594660531691283
+      },
+      "seasons": {
+        "DJF": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 62,
+          "offset": -0.5640542259646982,
+          "rainy_days": 62,
+          "spread": 0.9371762613029156
+        },
+        "JJA": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 188,
+          "offset": -1.7398502215750495,
+          "rainy_days": 188,
+          "spread": 1.419327977213956
+        },
+        "MAM": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 26,
+          "offset": -0.8893089704024403,
+          "rainy_days": 26,
+          "spread": 1.3341752376542075
+        },
+        "SON": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 76,
+          "offset": -1.266848406978716,
+          "rainy_days": 76,
+          "spread": 1.0924066420261862
+        }
+      },
+      "transform": "log_ratio"
+    },
+    "rh_pct": {
+      "global": {
+        "available": true,
+        "fit_days": 1095,
+        "offset": 2.9899999999999984,
+        "rainy_days": null,
+        "spread": 8.183952
+      },
+      "seasons": {
+        "DJF": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 270,
+          "offset": 0.8500000000000014,
+          "rainy_days": null,
+          "spread": 8.636144999999999
+        },
+        "JJA": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 276,
+          "offset": 7.430000000000001,
+          "rainy_days": null,
+          "spread": 5.3077080000000025
+        },
+        "MAM": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 276,
+          "offset": -0.12000000000000277,
+          "rainy_days": null,
+          "spread": 6.9385679999999965
+        },
+        "SON": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 273,
+          "offset": 3.3400000000000034,
+          "rainy_days": null,
+          "spread": 9.399683999999993
+        }
+      },
+      "transform": "difference"
+    },
+    "solar_mj_m2": {
+      "global": {
+        "available": true,
+        "fit_days": 1095,
+        "offset": -0.6700000000000017,
+        "rainy_days": null,
+        "spread": 0.8154299999999958
+      },
+      "seasons": {
+        "DJF": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 270,
+          "offset": -0.5349999999999993,
+          "rainy_days": null,
+          "spread": 0.555975
+        },
+        "JJA": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 276,
+          "offset": -0.5499999999999989,
+          "rainy_days": null,
+          "spread": 1.4010569999999978
+        },
+        "MAM": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 276,
+          "offset": -1.0299999999999994,
+          "rainy_days": null,
+          "spread": 0.6301049999999984
+        },
+        "SON": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 273,
+          "offset": -0.5899999999999999,
+          "rainy_days": null,
+          "spread": 0.6078660000000001
+        }
+      },
+      "transform": "difference"
+    },
+    "temp_c": {
+      "global": {
+        "available": true,
+        "fit_days": 1095,
+        "offset": -1.0699999999999985,
+        "rainy_days": null,
+        "spread": 1.5715559999999977
+      },
+      "seasons": {
+        "DJF": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 270,
+          "offset": -0.21999999999999997,
+          "rainy_days": null,
+          "spread": 1.4455350000000007
+        },
+        "JJA": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 276,
+          "offset": -1.9000000000000021,
+          "rainy_days": null,
+          "spread": 1.111950000000005
+        },
+        "MAM": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 276,
+          "offset": -0.8099999999999987,
+          "rainy_days": null,
+          "spread": 1.4900130000000005
+        },
+        "SON": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 273,
+          "offset": -1.4000000000000004,
+          "rainy_days": null,
+          "spread": 1.7346419999999985
+        }
+      },
+      "transform": "difference"
+    },
+    "wind_ms": {
+      "global": {
+        "available": true,
+        "fit_days": 1095,
+        "offset": -0.15750638767423045,
+        "rainy_days": null,
+        "spread": 0.2068047341075431
+      },
+      "seasons": {
+        "DJF": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 270,
+          "offset": -0.14563725650103296,
+          "rainy_days": null,
+          "spread": 0.20768263591997044
+        },
+        "JJA": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 276,
+          "offset": -0.20552264334193293,
+          "rainy_days": null,
+          "spread": 0.2646869459856081
+        },
+        "MAM": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 276,
+          "offset": -0.12783337150988477,
+          "rainy_days": null,
+          "spread": 0.15007868265527266
+        },
+        "SON": {
+          "available": true,
+          "fallback": null,
+          "fit_days": 273,
+          "offset": -0.1823215567939547,
+          "rainy_days": null,
+          "spread": 0.2115022309752981
+        }
+      },
+      "transform": "log_ratio"
+    }
+  }
+}

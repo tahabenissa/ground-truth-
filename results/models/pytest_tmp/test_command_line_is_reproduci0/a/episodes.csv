@@ -1,0 +1,10 @@
+run_id,episode_id,attack,variables,onset,end,magnitude,sign,relative_to,seed,params
+back7-seed0,0,replay,T2M;RH2M;WS2M,2022-09-07,2022-09-13,0.0,0,,0,"{""length_days"": 7, ""source_offset_days"": 7}"
+back7-seed1,0,replay,T2M;RH2M;WS2M,2021-12-08,2021-12-14,0.0,0,,1,"{""length_days"": 7, ""source_offset_days"": 7}"
+back7-seed2,0,replay,T2M;RH2M;WS2M,2022-08-29,2022-09-04,0.0,0,,2,"{""length_days"": 7, ""source_offset_days"": 7}"
+back28-seed0,0,replay,T2M;RH2M;WS2M,2022-09-07,2022-09-13,0.0,0,,0,"{""length_days"": 7, ""source_offset_days"": 28}"
+back28-seed1,0,replay,T2M;RH2M;WS2M,2021-12-08,2021-12-14,0.0,0,,1,"{""length_days"": 7, ""source_offset_days"": 28}"
+back28-seed2,0,replay,T2M;RH2M;WS2M,2022-08-29,2022-09-04,0.0,0,,2,"{""length_days"": 7, ""source_offset_days"": 28}"
+back364-seed0,0,replay,T2M;RH2M;WS2M,2022-09-07,2022-09-13,0.0,0,,0,"{""length_days"": 7, ""source_offset_days"": 364}"
+back364-seed1,0,replay,T2M;RH2M;WS2M,2021-12-08,2021-12-14,0.0,0,,1,"{""length_days"": 7, ""source_offset_days"": 364}"
+back364-seed2,0,replay,T2M;RH2M;WS2M,2022-08-29,2022-09-04,0.0,0,,2,"{""length_days"": 7, ""source_offset_days"": 364}"

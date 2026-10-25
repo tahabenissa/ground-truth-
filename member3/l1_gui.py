@@ -27,6 +27,8 @@ from sensorguard.trust import verify as vfy
 from sensorguard.trust.enrolment import Registry, issue_certificate
 from sensorguard.trust.keys import FileSecureElement, generate_root, verify_signature
 
+from prep_view import PreparationView
+
 DAY = 86_400
 T0 = int(datetime(2023, 7, 1, tzinfo=timezone.utc).timestamp())
 POS = (35.68, 10.10)
@@ -149,6 +151,9 @@ class App:
         self.pause_btn = tk.Button(row, text="⏸ Pause", command=self.pause, bg=GREY, fg="white",
                                    relief="flat", font=("Segoe UI", 9, "bold"), width=8)
         self.pause_btn.pack(side="left", padx=2)
+        self.prep_btn = tk.Button(row, text="Preparation", command=self._open_preparation,
+                                  relief="flat", font=("Segoe UI", 9, "bold"), width=14)
+        self.prep_btn.pack(side="left", padx=2)
         tk.Label(row, text="  day every", bg=BG, font=MONO).pack(side="left")
         tk.Entry(row, textvariable=self.interval, width=4, font=MONO).pack(side="left")
         tk.Label(row, text="s", bg=BG, font=MONO).pack(side="left")
@@ -399,6 +404,11 @@ class App:
         self.status.config(
             text=f"  last accepted seq: {last_seq}   chain head: {head}…   "
                  f"station next: seq {self.w.seq} / {to_date(self.w.t)}{flag}")
+
+    def _open_preparation(self) -> None:
+        """Open the read-only Preparation view in a new window."""
+        top = tk.Toplevel(self.root)
+        PreparationView(top)
 
     def run(self):
         self.root.mainloop()
