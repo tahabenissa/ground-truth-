@@ -61,11 +61,15 @@ class Ledger:
 
     def verify(self) -> bool:
         """Recompute the whole chain; True only if nothing was altered or removed."""
+        return self.first_broken() is None
+
+    def first_broken(self) -> int | None:
+        """Position of the first entry that no longer fits the chain, or None if intact."""
         prev = GENESIS
         for i, entry in enumerate(self._entries):
             if entry.index != i or entry.prev_hash != prev:
-                return False
+                return i
             if _link(prev, i, entry.payload) != entry.entry_hash:
-                return False
+                return i
             prev = entry.entry_hash
-        return True
+        return None
