@@ -71,3 +71,14 @@ def test_p3_store_rewrite_breaks_the_ledger_at_the_onset(config):
 def test_attack_in_training_years_is_warned(config):
     r = p.run("azmet", p.AttackSpec("step", ("temp_c",), "2022-06-01"), config)
     assert any("training" in w for w in r.warnings)
+
+
+def test_save_writes_every_stage(config, tmp_path):
+    r = p.run("azmet", p.AttackSpec("step", ("temp_c",), str(ONSET.date())), config)
+    folder = p.save(r, tmp_path / "run", screen_table=p.screen(r))
+    names = {f.name for f in folder.iterdir()}
+    assert {"attacked.csv", "labels.csv", "episodes.csv", "received.csv", "layer1_log.csv",
+            "residuals_reference.csv", "residuals_temporal.csv", "screen.csv"} <= names
+    back = pd.read_csv(folder / "labels.csv", index_col=0, parse_dates=True)
+    assert back["attacked"].sum() == 60
+    assert p.run_name(r) == "azmet_step-temp_c-up_2024-04-01_P1"

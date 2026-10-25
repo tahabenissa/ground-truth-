@@ -143,7 +143,11 @@ class PipelineLab:
 
         self.run_btn = tk.Button(parent, text="▶  Run the pipeline", command=self.run, bg=GREEN,
                                  fg="white", relief="flat", font=("Segoe UI", 10, "bold"), pady=6)
-        self.run_btn.pack(fill="x", pady=(2, 8))
+        self.run_btn.pack(fill="x", pady=(2, 4))
+        self.save_btn = tk.Button(parent, text="💾  Save this run (attacked data, labels, …)",
+                                  command=self.save, bg=GREY, fg="white", relief="flat", font=UI_B,
+                                  pady=4, state="disabled")
+        self.save_btn.pack(fill="x", pady=(0, 8))
 
         b = self._box(parent, "5 · screen (placeholder threshold)")
         self._row(b, 0, "residual", self._combo(b, "family", ["reference", "temporal"]))
@@ -324,6 +328,7 @@ class PipelineLab:
         if kind == "error":
             return self._say(f"The run failed: {value}", RED)
         self.result = value
+        self.save_btn.config(state="normal", bg=BLUE)
         if self.result.spec.attack in ("step", "drift"):
             self.v["show"].set(self.result.spec.variables[0])
         onset = self.result.attack.episodes[0].onset if self.result.attack.episodes else None
@@ -344,6 +349,20 @@ class PipelineLab:
         self._fill_screen()
         self._fill_report()
         self._redraw()
+
+    def save(self):
+        if self.result is None:
+            return self._say("Run the pipeline first.", GREY)
+        try:
+            folder = p.save(self.result, screen_table=self.scr)
+        except OSError as e:
+            return self._say(f"Could not save: {e}", RED)
+        self._say(f"Saved to {folder}  (attacked.csv, labels.csv, received.csv, residuals, layer-1 log)", BLUE)
+        try:
+            import os
+            os.startfile(folder)  # open it in Explorer (Windows)
+        except (AttributeError, OSError):
+            pass
 
     # ------------------------------------------------------------------ stage strip and verdict
 

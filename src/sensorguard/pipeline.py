@@ -338,6 +338,48 @@ def screen(result: PipelineResult, family: str = "reference", window: int = 7,
     return pd.DataFrame(rows).set_index("variable")
 
 
+# --------------------------------------------------------------------------- saving
+
+
+RUNS_DIR = REPO_ROOT / "results" / "pipeline_runs"
+
+
+def run_name(result: PipelineResult) -> str:
+    s = result.spec
+    if s.attack == "none":
+        return f"{result.site}_none"
+    what = s.attack if s.attack == "replay" else f"{s.attack}-{'-'.join(s.variables)}-{'up' if s.sign > 0 else 'down'}"
+    return f"{result.site}_{what}_{s.onset}_{s.position}"
+
+
+def save(result: PipelineResult, folder: str | Path | None = None,
+         screen_table: pd.DataFrame | None = None) -> Path:
+    """Write every stage of one run as CSV files; returns the folder.
+
+    attacked.csv   the station series after the attack (what the attacker produced)
+    labels.csv     one row per day: attacked or not, which attack, size, replay source
+    episodes.csv   one row per attack episode: onset, end, parameters
+    received.csv   what got through layer 1 and was read back from the ledger
+    layer1_log.csv one row per day: what was sent, ACCEPT / FLAG / REJECT, reason, gap
+    residuals_reference.csv, residuals_temporal.csv   the standardised residuals
+    screen.csv     the placeholder screen table, if given
+    """
+    from sensorguard.attacks.labels import episodes_table
+
+    folder = Path(folder) if folder else RUNS_DIR / run_name(result)
+    folder.mkdir(parents=True, exist_ok=True)
+    result.attack.series.to_csv(folder / "attacked.csv")
+    result.labels.to_csv(folder / "labels.csv")
+    episodes_table(result.attack.episodes).to_csv(folder / "episodes.csv", index=False)
+    result.trust.received.to_csv(folder / "received.csv")
+    result.trust.log.to_csv(folder / "layer1_log.csv")
+    result.prep.reference.to_csv(folder / "residuals_reference.csv")
+    result.prep.temporal.to_csv(folder / "residuals_temporal.csv")
+    if screen_table is not None:
+        screen_table.to_csv(folder / "screen.csv")
+    return folder
+
+
 # --------------------------------------------------------------------------- end to end
 
 
