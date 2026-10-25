@@ -1,0 +1,95 @@
+# Detector S: statistical tests only (no ML, no fusion, no confidence score,
+# no attack generator).  Every parameter below is committed to this file; nothing
+# may be hard-coded in the detector code.
+
+# Where Detector S writes all of its outputs.  This directory must be empty
+# before the first run.
+output_directory: "results/detector_s"
+figures_directory: "results/detector_s/figures"
+
+# Frozen standardized residuals produced by the preparation run (not inputs!).  The
+# preparation code writes these; Detector S only reads them.
+standardized_residual_directory: "results/models_2021_2024"
+
+# How the run is split.  Fitting uses only 2021-2023; evaluation uses 2024.
+train_start: "2021-01-01"
+train_end: "2023-12-31"
+validation_start: "2024-01-01"
+validation_end: "2024-12-31"
+
+# False-alarm target used to set PASS/WARN/FAIL and derived train thresholds.
+false_alarm_target: 0.01
+alarm_warn_rate_multiple: 2.0
+alarm_fail_rate_multiple: 3.0
+alarm_max_distinct_episodes: 3
+
+# Logical variables and the residual columns produced by the preparation run.
+# This is the only place that names the files/columns the detectors read.
+variables:
+  - temp_c
+  - rh_pct
+  - wind_ms
+  - precip_mm
+  - solar_mj_m2
+residual_variables:
+  temp_c: reference_temp_c
+  rh_pct: reference_rh_pct
+  wind_ms: reference_wind_ms
+  precip_mm: reference_precip_mm
+  solar_mj_m2: reference_solar_mj_m2
+
+# ---
+# Mahalanobis: robust centre/scale + regularized covariance.
+# Threshold is a chi-square quantile on the train period, not on 2024.
+# ---
+mahalanobis:
+  train_min_complete_days: 50
+  quantile: 0.999
+  shrinkage: 0.10
+  random_seed: 42
+
+# ---
+# CUSUM on residual series, after whitening with an AR model fitted on train.
+# k = slack, h = threshold.  NaN in a variable -> NaN score and flag 0, same
+# detector-wide rule for the combined series.
+# ---
+cusum:
+  ar_order: 1
+  slack: 0.25
+  threshold: 4.0
+  min_train_days_per_variable: 100
+
+# ---
+# Change-point dating.  Runs binary segmentation on a residual series.  The main
+# CSV uses the first configured variable; per-variable detail is in the check
+# table.  Start date and type live in the summary, not in the daily CSV.
+# ---
+change_point:
+  min_segment_days: 14
+  min_episodes: 2
+  train_null_quantile: 0.999
+  test_variables:
+    - temp_c
+    - rh_pct
+    - wind_ms
+    - solar_mj_m2
+
+# ---
+# Mann-Kendall / Sen slope on a rolling window.  Threshold is an empirical
+# quantile of the abs(z) statistic computed on the train period only.
+# ---
+trend:
+  window_days: 150
+  train_quantile: 0.99
+  significance_level: 0.001
+  min_train_days: 100
+
+# ---
+# Replay: compare a block of N days against every earlier block.
+# Block length and tolerance come from config; the similarity threshold is
+# derived on the train period only.
+# ---
+replay:
+  block_days: 7
+  min_block_score: 0.0
+  train_similarity_quantile: 0.999999
