@@ -1,0 +1,33 @@
+# Detector M: one-class learning on clean residual windows.
+# The split is shared with config/split.yaml:
+#   train: 2021-2023 (clean only)
+#   validation: 2024 (clean baseline + labelled simulated attacks)
+random_state: 42
+
+detector:
+  models:
+    - "Isolation Forest"
+    - "ECOD"
+    - "COPOD"
+    - "HBOS"
+    - "KNN"
+    - "LOF"
+  contamination: 0.01
+  clean_threshold_quantile: 0.99
+  threshold_mode: "season"
+  min_season_samples: 20
+  model_directory: "results/models_detector_m"
+
+# These are evaluation scenarios, not training examples.
+# The official meaning of 12% is still ambiguous, so test both std and range.
+attack_validation:
+  onset: "2024-02-01"
+  step_magnitude: 0.12
+  step_length_days: 60
+  drift_magnitude: 0.15
+  drift_ramp_days: 90
+  drift_hold_days: 0
+  relative_to: ["std", "range"]
+  replay_onset: "2024-04-01"
+  replay_length_days: 7
+  replay_offsets_days: [7, 28, 364]
