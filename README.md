@@ -18,6 +18,15 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 ```
 
+## Use it
+
+```powershell
+mingw32-make gui                                              # the control room (or: .\.venv\Scripts\python tools\sensorguard_gui.py)
+mingw32-make assess FILE=station.csv LAT=32.48 LON=-109.93    # file mode on any station series (or: python scripts/assess.py)
+```
+
+**File mode** is what the hidden-site test looks like: a station series and its coordinates go in. NASA POWER for the same place and days is downloaded once and cached. The calibration and detectors are fitted on the first part of the series (assumed clean) and the rest is scored. Out come, per day, the compromise probability, the trust score and band, the actions with their reasons, the estimated onset of each episode, and the decision with and without the defence. Columns are recognised automatically (NASA POWER names included); sub-daily data is averaged per day.
+
 ## Reproduce
 
 ```powershell
@@ -55,10 +64,11 @@ The cleaned data the pipeline reads is committed in `data/clean_2021_2024/`. To 
 │   ├── response/             de-weighting, verification request, quarantine, alert
 │   ├── product/              FAO-56 water balance and decision levels
 │   ├── eval/                 scenario runners and metrics
+│   ├── assess.py             file mode: any series + coordinates -> the whole defence
 │   └── pipeline.py           one site end to end: data, attack, layer 1, preparation
-├── scripts/                run_all, run_trust, fetch_data, train_detector_m, analysis_tasks
+├── scripts/                assess, run_all, run_trust, train_fusion, fetch_data, train_detector_m, analysis_tasks
 ├── tests/                  155 tests
-├── tools/                  GUIs and helper scripts for looking at the system by hand
+├── tools/                  sensorguard_gui.py (the control room) and helper scripts
 ├── scenarios/              attack scenario files
 ├── data/
 │   ├── raw_2021_2024/        provider files as downloaded
@@ -67,7 +77,7 @@ The cleaned data the pipeline reads is committed in `data/clean_2021_2024/`. To 
 │   └── scripts/              fetch_2021_2024.py, clean.py, verify.py
 ├── results/
 │   ├── eval/                 standard scenario and trust results (summary.md in each)
-│   ├── models*/              calibration, residuals and the saved detector M
+│   ├── models*/              calibration, residuals, the saved detector M and fusion model
 │   └── analysis*/, figures/  preparation checks and figures
 ├── docs/                   the documentation: start at docs/README.md
 ├── explanations/           plain-language explanation of the architecture

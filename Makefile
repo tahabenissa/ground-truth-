@@ -15,7 +15,7 @@ scenario_drift  := scenarios/standard/drift_15pct.yaml
 scenario_replay := scenarios/standard/replay_7d.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help install list settings data test trust-test pipeline-test l1 l1-gui pipeline-gui attack attack-data attacks-all clean plot check-data check-attack
+.PHONY: gui assess train-fusion help install list settings data test trust-test pipeline-test l1 l1-gui pipeline-gui attack attack-data attacks-all clean plot check-data check-attack
 
 # layer-1 demo: forged | modified | replay | dropped | silent
 L1_ATTACKS := forged modified replay dropped silent
@@ -36,6 +36,9 @@ help:
 	@echo   mingw32-make data                                  download the 3 test sites from NASA POWER
 	@echo   mingw32-make l1                                     send records and watch layer 1 catch every attack
 	@echo   mingw32-make l1 ATTACK=replay                      run one layer-1 attack (forged modified replay dropped silent)
+	@echo   mingw32-make gui                                   open the control room: assess any data, simulate attacks, run experiments
+	@echo   mingw32-make assess FILE=station.csv LAT=32.48 LON=-109.93   run the whole defence on a data file (file mode)
+	@echo   mingw32-make train-fusion                          re-train the saved fusion model (about 10 min)
 	@echo   mingw32-make l1-gui                                open the clickable layer-1 control panel
 	@echo   mingw32-make pipeline-gui                          run the whole chain on real data: data, attack, layer 1, residuals
 	@echo   mingw32-make test                                  run the attack tests
@@ -76,6 +79,18 @@ pipeline-test:
 l1:
 	$(if $(ATTACK),$(if $(filter $(ATTACK),$(L1_ATTACKS)),,$(error ATTACK=$(ATTACK) unknown - one of: $(L1_ATTACKS))))
 	$(PY) -m sensorguard.trust.demo $(if $(ATTACK),--attack $(ATTACK))
+
+# the control room (Tkinter): assess any data file, simulate attacks, run experiments, read configs
+gui:
+	$(PY) tools/sensorguard_gui.py
+
+# file mode from the command line: mingw32-make assess FILE=station.csv LAT=32.48 LON=-109.93 [OUT=results/assess/x]
+assess:
+	$(PY) scripts/assess.py $(FILE) --lat $(LAT) --lon $(LON) $(if $(OUT),--out $(OUT))
+
+# the frozen fusion model used on new data (results/models_fusion/fusion.joblib)
+train-fusion:
+	$(PY) scripts/train_fusion.py
 
 # clickable control panel (Tkinter): send records, click attacks, see verdicts
 l1-gui:
