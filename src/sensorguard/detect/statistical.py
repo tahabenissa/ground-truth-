@@ -58,26 +58,54 @@ def detector_frame(reference: pd.DataFrame, received: pd.DataFrame) -> pd.DataFr
     return frame.sort_index()
 
 
-def run(reference: pd.DataFrame, received: pd.DataFrame, split: dict[str, str],
-        cfg: dict[str, Any] | None = None, detectors=DETECTORS) -> DetectorSResult:
-    """Fit on [train_start, train_end], score [validation_start, validation_end]."""
-    cfg = cfg or load_detector_config()
+def _prepared(reference: pd.DataFrame, received: pd.DataFrame, cfg: dict[str, Any]) -> pd.DataFrame:
     frame = detector_frame(reference, received)
     # Slow-shift removal runs on the whole history, before the split, so the
     # scoring period starts with a full window of past days.  Residual columns
     # only: the replay matcher needs the raw station values.
     residual_cols = [cfg["residual_variables"][v] for v in monitored_variables(cfg)]
-    frame = baseline.remove_baseline(frame, residual_cols, cfg)
-    train = frame.loc[split["train_start"] : split["train_end"]]
-    test = frame.loc[split["validation_start"] : split["validation_end"]]
+    return baseline.remove_baseline(frame, residual_cols, cfg)
+
+
+@dataclass
+class FittedDetectorS:
+    """Every detector fitted on the train years of one site; score many series with it."""
+    cfg: dict[str, Any]
+    split: dict[str, str]
+    fitted: list[tuple[Any, dict[str, Any]]]     # (detector, params)
+    train_index: pd.DatetimeIndex
+    seconds: dict[str, float] = field(default_factory=dict)
+
+
+def fit(reference: pd.DataFrame, received: pd.DataFrame, split: dict[str, str],
+        cfg: dict[str, Any] | None = None, detectors=DETECTORS) -> FittedDetectorS:
+    """Fit every detector on [train_start, train_end] only."""
+    cfg = cfg or load_detector_config()
+    train = _prepared(reference, received, cfg).loc[split["train_start"] : split["train_end"]]
+    fitted, seconds = [], {}
+    for cls in detectors:
+        det = cls()
+        t = time.perf_counter()
+        fitted.append((det, det.fit(train, cfg)))
+        seconds[det.name] = time.perf_counter() - t
+    return FittedDetectorS(cfg, split, fitted, train.index, seconds)
+
+
+def score(model: FittedDetectorS, reference: pd.DataFrame, received: pd.DataFrame) -> DetectorSResult:
+    """Score [validation_start, validation_end] with detectors fitted earlier.
+
+    The series may differ from the one used in ``fit`` only inside the
+    scoring period (an attack in the validation year): the fitted parameters
+    describe the train years, so they stay valid.
+    """
+    cfg, split = model.cfg, model.split
+    test = _prepared(reference, received, cfg).loc[split["validation_start"] : split["validation_end"]]
     columns: dict[str, pd.Series] = {}
     params: dict[str, Any] = {}
     seconds: dict[str, float] = {}
     episodes: list[dict] = []
-    for cls in detectors:
-        det = cls()
+    for det, p in model.fitted:
         t = time.perf_counter()
-        p = det.fit(train, cfg)
         out = det.score(test, p, cfg)
         if isinstance(det, CusumDetector):
             episodes = det.episodes(test, p, cfg)
@@ -86,9 +114,18 @@ def run(reference: pd.DataFrame, received: pd.DataFrame, split: dict[str, str],
         columns[f"{det.name}_flag"] = out["flag"].astype(int)
         params[det.name] = {k: v for k, v in p.items() if k not in ("history", "train_history", "train_blocks")}
     daily = pd.DataFrame(columns, index=test.index)
-    combined = cfg.get("combined_flag_detectors") or [d.name for d in (cls() for cls in detectors)]
+    combined = cfg.get("combined_flag_detectors") or [det.name for det, _ in model.fitted]
     daily["flag"] = daily[[f"{n}_flag" for n in combined if f"{n}_flag" in daily]].max(axis=1).astype(int)
     return DetectorSResult(daily, episodes, params, seconds)
+
+
+def run(reference: pd.DataFrame, received: pd.DataFrame, split: dict[str, str],
+        cfg: dict[str, Any] | None = None, detectors=DETECTORS) -> DetectorSResult:
+    """Fit on [train_start, train_end], score [validation_start, validation_end]."""
+    model = fit(reference, received, split, cfg, detectors)
+    result = score(model, reference, received)
+    result.seconds = {k: model.seconds[k] + result.seconds[k] for k in result.seconds}
+    return result
 
 
 def alarm_events(flags: pd.Series) -> int:
