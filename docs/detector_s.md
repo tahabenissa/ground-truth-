@@ -15,7 +15,7 @@ generator.** Every detector returns the shared `date / score / flag` format.
 | Code | `src/sensorguard/processing/detector_s/` |
 | Parameters | `config/detector_s.yaml` (nothing is hard-coded in detector code) |
 | Outputs | `results/detector_s/` and `results/detector_s/figures/` (created by the run; must be empty before the first run) |
-| Inputs (read only) | standardized residuals from the preparation run, `results/models_2021_2024/{site}_standardized_residuals.csv` |
+| Inputs (read only) | standardized residuals and received station values from a pipeline run, through `sensorguard.detect.statistical.run`; or the residual files `results/models_2021_2024/{site}_standardized_residuals.csv` if a preparation run wrote them |
 | Train / evaluation split | fit on `2021-01-01 .. 2023-12-31`, score on `2024-01-01 .. 2024-12-31` |
 
 ## Modules
@@ -25,7 +25,7 @@ generator.** Every detector returns the shared `date / score / flag` format.
 - `cusum.py` — `CusumDetector`: per-variable AR model fitted on train, residuals whitened, CUSUM accumulated, combined statistic = max across variables, threshold from config.
 - `change_point.py` — `ChangePointDetector`: binary-segmentation-style scoring on whitened streams; null threshold derived from the train period only.
 - `mahalanobis.py` — `MahalanobisDetector`: robust centre/scale (median/MAD), regularized covariance on train, chi-square quantile threshold; degrees of freedom = number of monitored variables.
-- `replay.py` — `ReplayDetector`: block-similarity of each block against all earlier blocks; similarity threshold derived from train only.
+- `replay.py` — `ReplayDetector`: compares every 7-day window of the **station values** (not the residuals) with every earlier window, lag 1 to 730 days; a day is flagged when its smallest distance is below `replay.tolerance` (in train standard deviations). See [detector_s-fixes.md](detector_s-fixes.md) section 3.
 - `trend.py` — `TrendDetector`: rolling Mann-Kendall z and Sen slope; threshold = empirical train quantile of `|z|`.
 
 ## NaN and observability rules
@@ -45,3 +45,5 @@ Per-detector status comes from the daily alarm rate versus `false_alarm_target` 
 ## Relationship to the preparation run
 
 Detector S inherits per-site, per-variable, per-season standardized residuals with NaNs preserved (see `docs/preparation.md`). It only reads `results/models_2021_2024/`; it never writes there. Natural year-to-year level shifts mean thresholds must be wide enough, which is why every threshold is derived on the 2021–2023 train period, never on 2024.
+
+The review of this detector, the bugs fixed and the first measurements on real data are in [detector_s-fixes.md](detector_s-fixes.md).

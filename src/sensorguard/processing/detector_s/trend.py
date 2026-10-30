@@ -22,7 +22,8 @@ class TrendDetector(Detector):
     name = "trend"
 
     def _rolling_z(
-        self, x: pd.Series, window_days: int, min_train_days: int, max_missing_share: float
+        self, x: pd.Series, window_days: int, min_train_days: int, max_missing_share: float,
+        with_slope: bool = False,
     ) -> tuple[np.ndarray, np.ndarray]:
         x = x.to_numpy(dtype=float)
         n = x.size
@@ -41,7 +42,8 @@ class TrendDetector(Detector):
             if missing > max_missing_share:
                 continue
             _, _, z[t] = stats.mann_kendall(y)
-            slope[t] = stats.sen_slope(y)
+            if with_slope:
+                slope[t] = stats.sen_slope(y)
         return z, slope
 
     def fit(self, train: pd.DataFrame, cfg: dict) -> dict:
@@ -111,10 +113,11 @@ class TrendDetector(Detector):
                 z = z[len(hist) :]
             z_list.append(z)
         if z_list:
-            z = np.max(np.vstack(z_list), axis=0)
+            # largest |z| across variables: a downward drift counts as much as an upward one
+            z = np.max(np.abs(np.vstack(z_list)), axis=0)
             mask = ~any_nan.to_numpy()
             out.loc[mask, "score"] = z[mask]
-            out.loc[mask & (np.abs(z) > params["threshold"]), "flag"] = 1
+            out.loc[mask & (z > params["threshold"]), "flag"] = 1
         return out
 
     def per_variable(self, test: pd.DataFrame, params: dict, cfg: dict) -> dict[str, pd.DataFrame]:
@@ -125,7 +128,8 @@ class TrendDetector(Detector):
         out = {}
         for v, col in zip(variables, cols):
             x = test[col].astype(float)
-            z, slope = self._rolling_z(x, params["window_days"], params["min_train_days"], max_missing)
+            z, slope = self._rolling_z(x, params["window_days"], params["min_train_days"], max_missing,
+                                       with_slope=True)
             frame = pd.DataFrame({"z": z, "slope": slope}, index=test.index)
             frame["flag"] = (np.abs(frame["z"]) > params["threshold"]).astype(int)
             out[v] = frame

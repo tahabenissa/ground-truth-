@@ -114,11 +114,19 @@ trend:
   use_train_history: true
 
 # ---
-# Replay: compare a block of N days against every earlier block.
-# Block length and tolerance come from config; the similarity threshold is
-# derived on the train period only.
+# Replay: compare every block of N days of the STATION VALUES (not the
+# residuals) with every earlier block, lag 1 to max_lag_days.  A replayed
+# block is a copy of an earlier one, so its distance is near zero; natural
+# weather never repeats a week across four variables.  Distance is the mean
+# absolute difference in train standard deviations; a day is flagged when its
+# distance is below `tolerance`.
 # ---
 replay:
   block_days: 7
-  min_block_score: 0.0
-  train_similarity_quantile: 0.999999
+  max_lag_days: 730
+  tolerance: 0.05
+  columns:
+    temp_c: station_temp_c
+    rh_pct: station_rh_pct
+    wind_ms: station_wind_ms
+    solar_mj_m2: station_solar_mj_m2

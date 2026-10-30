@@ -65,22 +65,27 @@ def fit_ar(series: pd.Series, order: int) -> tuple[np.ndarray, float]:
 
 
 def whiten(series: pd.Series, ar_coef: np.ndarray, sigma: float, order: int) -> pd.Series:
-    """Whitened residuals aligned to *series*; NaN where prediction is undefined."""
+    """One-step prediction errors of the train AR model, in units of their train std.
+
+    Dividing by ``sigma`` keeps the CUSUM slack and threshold in standard
+    deviations whatever the AR order.  NaN where the prediction is undefined
+    (the day itself or one of its lags is missing).  Order 0 returns the
+    series divided by ``sigma``.
+    """
     x = series.to_numpy(dtype=float)
     n = x.size
     out = np.full(n, np.nan, dtype=float)
     if not np.isfinite(sigma) or sigma <= 0:
         return pd.Series(out, index=series.index, name=series.name)
     if order == 0:
-        # constant shift is the mean removed from the train window; for test days
-        # the model has no drift, so only the first value can be estimated.
-        out[:] = x
+        out[:] = x / sigma
         return pd.Series(out, index=series.index, name=series.name)
-    coef = ar_coef
-    for t in range(order, n):
-        prev = x[t - order : t]
-        if np.isfinite(prev).all():
-            out[t] = x[t] - float(prev @ coef)
+    coef = np.asarray(ar_coef, dtype=float)
+    # prediction for day t is sum_i coef[i] * x[t - 1 - i]
+    pred = np.zeros(n - order, dtype=float)
+    for i in range(order):
+        pred += coef[i] * x[order - 1 - i : n - 1 - i]
+    out[order:] = (x[order:] - pred) / sigma
     return pd.Series(out, index=series.index, name=series.name)
 
 
@@ -101,9 +106,25 @@ def cusum_up_down(whitened: np.ndarray, slack: float) -> tuple[np.ndarray, np.nd
                 up[t] = up[t - 1]
                 down[t] = down[t - 1]
             continue
-        up[t] = max(0.0, up[t - 1] + whitened[t] - slack) if t > 0 else max(0.0, whitened[t] - slack)
-        down[t] = min(0.0, down[t - 1] - whitened[t] - slack) if t > 0 else min(0.0, -whitened[t] - slack)
+        prev_up = up[t - 1] if t > 0 else 0.0
+        prev_down = down[t - 1] if t > 0 else 0.0
+        # up collects positive deviations beyond the slack, down collects
+        # negative ones (it stays <= 0).  Both forget at rate `slack` per day.
+        up[t] = max(0.0, prev_up + whitened[t] - slack)
+        down[t] = min(0.0, prev_down + whitened[t] + slack)
     return up, down
+
+
+def cusum_onset(up: np.ndarray, down: np.ndarray, alarm: int) -> int:
+    """Estimated change day for an alarm raised at index ``alarm``.
+
+    The classic CUSUM estimate: the day after the alarming accumulator was last
+    at zero.  The side (up or down) is the one carrying the larger value at the
+    alarm day.
+    """
+    side = up if up[alarm] >= -down[alarm] else -down
+    zero = np.flatnonzero(side[: alarm + 1] <= 0.0)
+    return int(zero[-1] + 1) if zero.size else 0
 
 
 def cusum_stat(up: np.ndarray, down: np.ndarray) -> np.ndarray:
@@ -120,9 +141,8 @@ def mann_kendall(x: np.ndarray) -> tuple[float, float, float]:
     n = x.size
     if n < 3:
         return 0.0, 0.0, 0.0
-    s = 0.0
-    for i in range(n - 1):
-        s += float(np.sum(np.sign(x[i + 1 :] - x[i])))
+    # S = sum over pairs i < j of sign(x[j] - x[i]), from the upper triangle.
+    s = float(np.sum(np.triu(np.sign(x[None, :] - x[:, None]), k=1)))
     denominator = n * (n - 1) * (2 * n + 5)
     tie_groups = []
     unique, counts = np.unique(x, return_counts=True)
@@ -148,14 +168,5 @@ def sen_slope(x: np.ndarray) -> float:
     n = x.size
     if n < 2:
         return 0.0
-    slopes = []
-    for i in range(n - 1):
-        for j in range(i + 1, n):
-            slopes.append((x[j] - x[i]) / (j - i))
-    if not slopes:
-        return 0.0
-    slopes.sort()
-    idx = (n * (n - 1)) // 2
-    if idx % 2 == 0:
-        return float(np.mean([slopes[idx // 2], slopes[idx // 2 - 1]]))
-    return float(slopes[idx // 2])
+    i, j = np.triu_indices(n, k=1)
+    return float(np.median((x[j] - x[i]) / (j - i)))
