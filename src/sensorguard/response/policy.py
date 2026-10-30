@@ -108,8 +108,14 @@ def apply(station: pd.DataFrame, reference_cal: pd.DataFrame, w: pd.Series,
 
 
 def actions(trust: pd.Series, band: pd.Series, contributions: pd.DataFrame | None = None,
-            episodes: list[dict] | None = None, verification_every_days: int = 14) -> pd.DataFrame:
-    """One row per action: date, action, reason."""
+            episodes: list[dict] | None = None, verification_every_days: int = 14,
+            replay_flags: pd.Series | None = None) -> pd.DataFrame:
+    """One row per action: date, action, reason.
+
+    A replay found by the replay matcher in the last 7 days is always named
+    in the reason: an exact copy of an earlier week is evidence on its own,
+    whatever weight the fusion gives it.
+    """
     rows = []
     last_request = None
     prev_band, prev_trust = None, None
@@ -118,24 +124,32 @@ def actions(trust: pd.Series, band: pd.Series, contributions: pd.DataFrame | Non
         if b == DEWEIGHTED and prev_trust is not None and t < prev_trust:
             if last_request is None or (day - last_request).days >= verification_every_days:
                 rows.append({"date": day, "action": "verification request", "trust": t,
-                             "reason": _reason(day, contributions, episodes)})
+                             "reason": _reason(day, contributions, episodes, replay_flags)})
                 last_request = day
         if b == QUARANTINED and prev_band != QUARANTINED:
-            rows.append({"date": day, "action": "quarantine", "trust": t, "reason": _reason(day, contributions, episodes)})
-            rows.append({"date": day, "action": "alert", "trust": t, "reason": _reason(day, contributions, episodes)})
+            reason = _reason(day, contributions, episodes, replay_flags)
+            rows.append({"date": day, "action": "quarantine", "trust": t, "reason": reason})
+            rows.append({"date": day, "action": "alert", "trust": t, "reason": reason})
         if prev_band == QUARANTINED and b != QUARANTINED:
             rows.append({"date": day, "action": "release", "trust": t, "reason": "agrees with its context again"})
         prev_band, prev_trust = b, t
     return pd.DataFrame(rows, columns=["date", "action", "trust", "reason"])
 
 
-def _reason(day, contributions, episodes) -> str:
+def _reason(day, contributions, episodes, replay_flags=None) -> str:
     parts = []
+    if replay_flags is not None:
+        recent = replay_flags.loc[day - pd.Timedelta(days=6) : day]
+        if recent.astype(bool).any():
+            first = recent[recent.astype(bool)].index.min()
+            parts.append(f"replay: the week from {first.date()} copies an earlier week of the station's own values")
     if contributions is not None and day in contributions.index:
         top = contributions.loc[day].idxmax()
         parts.append(REASONS.get(top, top))
-    for e in episodes or []:
-        if pd.Timestamp(e["first_alarm"]) <= day <= pd.Timestamp(e["end"]) + pd.Timedelta(days=30):
-            parts.append(f"{e['variable']} {e['direction']}, {e['type']} since about {e['start']}")
-            break
+    # cite a CUSUM episode only while it is current: its last alarm at most 14 days ago
+    current = [e for e in episodes or []
+               if pd.Timestamp(e["first_alarm"]) <= day <= pd.Timestamp(e["end"]) + pd.Timedelta(days=14)]
+    if current:
+        e = current[-1]
+        parts.append(f"{e['variable']} {e['direction']}, {e['type']} since about {e['start']}")
     return "; ".join(parts)
