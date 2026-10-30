@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-_MEMBER3 = Path(__file__).resolve().parent.parent / "member3"
+_TOOLS = Path(__file__).resolve().parent.parent / "tools"
 
 
 def _import_prep_view():
-    if str(_MEMBER3) not in sys.path:
-        sys.path.insert(0, str(_MEMBER3))
+    if str(_TOOLS) not in sys.path:
+        sys.path.insert(0, str(_TOOLS))
     import prep_view
 
     return prep_view

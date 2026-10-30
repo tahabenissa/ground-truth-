@@ -1,7 +1,0 @@
-sites:
-  - id: protected-source
-    latitude: 1.0
-    longitude: 2.0
-    start: "2024-01-01"
-    end: "2024-01-01"
-    role: development

@@ -18,6 +18,21 @@ One-sentence pitch: *field weather stations are the ground truth behind irrigati
 | [code-architecture.pdf](code-architecture.pdf) | The repository and package layout, file by file, with the owner of each file |
 | [project-plan-4-members.pdf](project-plan-4-members.pdf) | The plan for a team of four: one role each, week by week |
 
+**What was built, and what it measured** (one file per stage, in pipeline order):
+
+| File | What it answers |
+|---|---|
+| [datasets.md](datasets.md) | The three stations and NASA POWER: sources, dates, cleaning, checksums |
+| [trust-module.md](trust-module.md) | Layer 1: station keys, signed records, verification, anti-replay, hash-chained ledger |
+| [official-attacks.md](official-attacks.md) | The three official attacks: what "12 %" can mean, labels, scenario files |
+| [how-to-simulate-attacks.md](how-to-simulate-attacks.md) | The commands to run and clean the three official attacks |
+| [preparation.md](preparation.md) | Calibration against NASA POWER and the standardized residuals |
+| [detector_s.md](detector_s.md) | Detector S, the statistical detector: CUSUM, Mahalanobis, replay matcher, trend |
+| [detector_s-fixes.md](detector_s-fixes.md) | The review of detector S: bugs fixed, thresholds from a false-alarm budget, first numbers |
+| [detector_m.md](detector_m.md) | Detector M, the learned one-class detector (LOF) |
+| [evaluation.md](evaluation.md) | **The official standard scenario: 756 attacked runs, detectors S and M, results** |
+| [trust-and-response.md](trust-and-response.md) | **Compromise probability, trust score, the four responses, decisions with and without the defence** |
+
 ## Read this first
 
 1. **The standard test is the centre of the project.** A 12 % step bias, a gradual drift up to 15 % and a seven-sample replay, injected into a real series, at a site and interval hidden in the final test. It is worth 20 points in each phase and is the first tie-break.
