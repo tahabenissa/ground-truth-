@@ -1,7 +1,0 @@
-{
-  "power_36.800_10.180_20240101_20240102.json": {
-    "bytes": 276,
-    "sha256": "522a5050efb762d6ae23c5769b433b1d0b10c80210438ae96206d1131f636f64",
-    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=36.8&lon=10.18&start=20240101&end=20240102"
-  }
-}

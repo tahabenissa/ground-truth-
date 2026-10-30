@@ -50,16 +50,16 @@ list:
 settings: check-attack
 	@$(PY) -m sensorguard.attacks.official --scenario $(scenario_$(ATTACK)) --list $(if $(ONLY),--only $(ONLY))
 
-# create the venv if missing, then install my branch's pinned requirements + the package
+# create the venv if missing, then install the pinned requirements + the package
 install:
 	python -m venv .venv
 	$(PY) -m pip install --upgrade pip
-	$(PY) -m pip install -r member3/requirements.txt
+	$(PY) -m pip install -r requirements.txt
 	$(PY) -m pip install -e .
 	@echo installed - try: mingw32-make test
 
 data:
-	$(PY) member3/fetch_power.py $(DATA_DIR)
+	$(PY) tools/fetch_power.py $(DATA_DIR)
 
 test:
 	$(PY) -m pytest tests/test_attacks.py -q
@@ -79,11 +79,11 @@ l1:
 
 # clickable control panel (Tkinter): send records, click attacks, see verdicts
 l1-gui:
-	$(PY) member3/l1_gui.py
+	$(PY) tools/l1_gui.py
 
 # the whole chain on real data (Tkinter): data -> attack -> layer 1 -> residuals -> screen
 pipeline-gui:
-	$(PY) member3/pipeline_gui.py
+	$(PY) tools/pipeline_gui.py
 
 # --- running attacks ----------------------------------------------------------
 # run__<data>__<attack> runs one attack on one data file.
@@ -97,7 +97,7 @@ attack-data: check-data $(addprefix run__$(DATA)__,$(ATTACKS))
 attacks-all: $(foreach d,$(DATASETS),$(addprefix run__$(d)__,$(ATTACKS)))
 
 plot: check-data
-	$(PY) member3/plot_attacks.py $(DATA) $(OUT)/$(DATA)/plot.png
+	$(PY) tools/plot_attacks.py $(DATA) $(OUT)/$(DATA)/plot.png
 
 # --- cleaning -------------------------------------------------------------------
 # clean                       -> results/attacks
