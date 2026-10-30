@@ -1,0 +1,643 @@
+warning: in the working copy of 'src/sensorguard/detect/learned.py', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/src/sensorguard/detect/learned.py b/src/sensorguard/detect/learned.py[m
+[1mindex 7335104..46eaa96 100644[m
+[1m--- a/src/sensorguard/detect/learned.py[m
+[1m+++ b/src/sensorguard/detect/learned.py[m
+[36m@@ -1 +1,636 @@[m
+[31m-"""Detector M: the chosen PyOD one-class model."""[m
+[32m+[m[32m"""Detector M: one-class PyOD trained on clean residual windows.[m
+[32m+[m
+[32m+[m[32mThe model follows the SensorGuard architecture:[m
+[32m+[m[32m- fit calibration and temporal baselines on clean training years only;[m
+[32m+[m[32m- build features from station-vs-POWER and temporal residuals;[m
+[32m+[m[32m- fit candidate PyOD models on clean windows only;[m
+[32m+[m[32m- compare them on held-out, labelled Step/Drift/Replay attack scenarios;[m
+[32m+[m[32m- set operating thresholds from clean validation scores, per site and season[m
+[32m+[m[32m  (target 1% FPR), with a global fallback.[m
+[32m+[m
+[32m+[m[32mAttack samples are NEVER used to fit the one-class model. They are used only[m
+[32m+[m[32mfor model selection/evaluation. The supervised Random Forest remains a[m
+[32m+[m[32mseparate upper-bound experiment.[m
+[32m+[m[32m"""[m
+[32m+[m[32mfrom __future__ import annotations[m
+[32m+[m
+[32m+[m[32mfrom pathlib import Path[m
+[32m+[m[32mfrom typing import Any[m
+[32m+[m
+[32m+[m[32mimport joblib[m
+[32m+[m[32mimport numpy as np[m
+[32m+[m[32mimport pandas as pd[m
+[32m+[m[32mimport yaml[m
+[32m+[m[32mfrom sklearn.metrics import ([m
+[32m+[m[32m    average_precision_score,[m
+[32m+[m[32m    f1_score,[m
+[32m+[m[32m    precision_score,[m
+[32m+[m[32m    recall_score,[m
+[32m+[m[32m    roc_auc_score,[m
+[32m+[m[32m)[m
+[32m+[m[32mfrom sklearn.preprocessing import RobustScaler[m
+[32m+[m
+[32m+[m[32mfrom pyod.models.iforest import IForest[m
+[32m+[m[32mfrom pyod.models.ecod import ECOD[m
+[32m+[m[32mfrom pyod.models.copod import COPOD[m
+[32m+[m[32mfrom pyod.models.hbos import HBOS[m
+[32m+[m[32mfrom pyod.models.knn import KNN[m
+[32m+[m[32mfrom pyod.models.lof import LOF[m
+[32m+[m
+[32m+[m[32mROOT = Path(__file__).resolve().parents[3][m
+[32m+[m[32mDEFAULT_CONFIG = ROOT / "config" / "config_m.yaml"[m
+[32m+[m[32mVARIABLES = ["temp_c", "rh_pct", "wind_ms", "precip_mm", "solar_mj_m2"][m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _load_config(config_path=None):[m
+[32m+[m[32m    path = Path(config_path) if config_path else DEFAULT_CONFIG[m
+[32m+[m[32m    if not path.is_absolute():[m
+[32m+[m[32m        path = ROOT / path[m
+[32m+[m[32m    with path.open(encoding="utf-8") as handle:[m
+[32m+[m[32m        cfg = yaml.safe_load(handle)[m
+[32m+[m[32m    if not isinstance(cfg, dict):[m
+[32m+[m[32m        raise ValueError(f"Configuration invalide : {path}")[m
+[32m+[m[32m    return cfg[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _project_context():[m
+[32m+[m[32m    # Import lazily to avoid loading the complete pipeline during module import.[m
+[32m+[m[32m    from sensorguard import pipeline[m
+[32m+[m[32m    from sensorguard.processing.calibrate import fit_reference_calibration[m
+[32m+[m[32m    from sensorguard.processing.residuals.reference import apply_reference_residuals[m
+[32m+[m[32m    from sensorguard.processing.residuals.temporal import ([m
+[32m+[m[32m        apply_temporal_residuals,[m
+[32m+[m[32m        fit_temporal_model,[m
+[32m+[m[32m    )[m
+[32m+[m[32m    return ([m
+[32m+[m[32m        pipeline,[m
+[32m+[m[32m        fit_reference_calibration,[m
+[32m+[m[32m        apply_reference_residuals,[m
+[32m+[m[32m        fit_temporal_model,[m
+[32m+[m[32m        apply_temporal_residuals,[m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _fit_preparation(station, power, prep_cfg, fit_start, fit_end):[m
+[32m+[m[32m    _, fit_reference, _, fit_temporal, _ = _project_context()[m
+[32m+[m[32m    calibration = fit_reference(station, power, prep_cfg, fit_start, fit_end)[m
+[32m+[m[32m    temporal_model = fit_temporal(station, prep_cfg, fit_start, fit_end)[m
+[32m+[m[32m    return {"calibration": calibration, "temporal_model": temporal_model}[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _fast_temporal_residuals(station, temporal_model, prep_cfg):[m
+[32m+[m[32m    """Vectorized equivalent of apply_temporal_residuals for faster attack sweeps."""[m
+[32m+[m[32m    index = station.index[m
+[32m+[m[32m    order = int(prep_cfg["ar_order"])[m
+[32m+[m[32m    harmonic_order = int(temporal_model.get("harmonic_order", prep_cfg["harmonic_order"]))[m
+[32m+[m[32m    day = index.dayofyear.to_numpy(dtype=float)[m
+[32m+[m[32m    design_columns = [np.ones(len(index))][m
+[32m+[m[32m    for harmonic in range(1, harmonic_order + 1):[m
+[32m+[m[32m        phase = 2 * np.pi * harmonic * day / prep_cfg["harmonic_period_days"][m
+[32m+[m[32m        design_columns.extend((np.sin(phase), np.cos(phase)))[m
+[32m+[m[32m    design = np.column_stack(design_columns)[m
+[32m+[m
+[32m+[m[32m    result = pd.DataFrame(index=index)[m
+[32m+[m[32m    for variable, settings in prep_cfg["variables"].items():[m
+[32m+[m[32m        parameters = temporal_model["variables"][variable][m
+[32m+[m[32m        coefficients = parameters["baseline_coefficients"][m
+[32m+[m[32m        if not settings.get("temporal_enabled", True) or coefficients is None:[m
+[32m+[m[32m            result[variable] = np.nan[m
+[32m+[m[32m            continue[m
+[32m+[m
+[32m+[m[32m        raw_values = pd.to_numeric(station[variable], errors="coerce").to_numpy(dtype=float)[m
+[32m+[m[32m        if settings.get("transform") == "log_ratio":[m
+[32m+[m[32m            values = np.log(raw_values + prep_cfg["log_ratio_pseudocount"])[m
+[32m+[m[32m        else:[m
+[32m+[m[32m            values = raw_values[m
+[32m+[m[32m        baseline = design @ np.asarray(coefficients, dtype=float)[m
+[32m+[m[32m        departure = values - baseline[m
+[32m+[m[32m        raw_residual = np.full(len(index), np.nan, dtype=float)[m
+[32m+[m
+[32m+[m[32m        if len(index) > order:[m
+[32m+[m[32m            history = np.column_stack([[m
+[32m+[m[32m                departure[order - lag : len(index) - lag][m
+[32m+[m[32m                for lag in range(1, order + 1)[m
+[32m+[m[32m            ])[m
+[32m+[m[32m            valid = ([m
+[32m+[m[32m                np.isfinite(history).all(axis=1)[m
+[32m+[m[32m                & np.isfinite(values[order:])[m
+[32m+[m[32m                & np.isfinite(baseline[order:])[m
+[32m+[m[32m            )[m
+[32m+[m[32m            positions = np.flatnonzero(valid) + order[m
+[32m+[m[32m            if len(positions):[m
+[32m+[m[32m                prediction = ([m
+[32m+[m[32m                    baseline[positions][m
+[32m+[m[32m                    + float(parameters["ar_intercept"])[m
+[32m+[m[32m                    + history[valid] @ np.asarray(parameters["ar_coefficients"], dtype=float)[m
+[32m+[m[32m                )[m
+[32m+[m[32m                raw_residual[positions] = values[positions] - prediction[m
+[32m+[m
+[32m+[m[32m        result[variable] = raw_residual / float(parameters["spread"])[m
+[32m+[m[32m    result.index.name = "date"[m
+[32m+[m[32m    return result[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _make_residuals(station, power, preparation, prep_cfg):[m
+[32m+[m[32m    _, _, apply_reference, _, _ = _project_context()[m
+[32m+[m[32m    reference = apply_reference(station, power, preparation["calibration"], prep_cfg)[m
+[32m+[m[32m    temporal = _fast_temporal_residuals([m
+[32m+[m[32m        station, preparation["temporal_model"], prep_cfg[m
+[32m+[m[32m    )[m
+[32m+[m[32m    reference = reference.rename(columns={c: f"reference__{c}" for c in reference.columns})[m
+[32m+[m[32m    temporal = temporal.rename(columns={c: f"temporal__{c}" for c in temporal.columns})[m
+[32m+[m[32m    residuals = pd.concat([reference, temporal], axis=1)[m
+[32m+[m[32m    residuals.index.name = "date"[m
+[32m+[m[32m    return residuals[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _slope(values):[m
+[32m+[m[32m    values = np.asarray(values, dtype=float)[m
+[32m+[m[32m    if len(values) < 5 or not np.isfinite(values).all():[m
+[32m+[m[32m        return np.nan[m
+[32m+[m[32m    x = np.arange(len(values), dtype=float)[m
+[32m+[m[32m    return float(np.polyfit(x, values, 1)[0])[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef build_window_features([m
+[32m+[m[32m    residuals: pd.DataFrame,[m
+[32m+[m[32m    station: pd.DataFrame | None = None,[m
+[32m+[m[32m    power: pd.DataFrame | None = None,[m
+[32m+[m[32m    context_scales: pd.Series | dict | None = None,[m
+[32m+[m[32m) -> pd.DataFrame:[m
+[32m+[m[32m    """Causal residual-window features plus replay/reference context features."""[m
+[32m+[m[32m    output = {}[m
+[32m+[m[32m    for column in residuals.columns:[m
+[32m+[m[32m        series = pd.to_numeric(residuals[column], errors="coerce")[m
+[32m+[m[32m        output[f"{column}__level"] = series[m
+[32m+[m[32m        output[f"{column}__delta1"] = series.diff()[m
+[32m+[m[32m        output[f"{column}__mean7"] = series.rolling(7, min_periods=5).mean()[m
+[32m+[m[32m        output[f"{column}__mean30"] = series.rolling(30, min_periods=20).mean()[m
+[32m+[m[32m        output[f"{column}__std7"] = series.rolling(7, min_periods=5).std()[m
+[32m+[m[32m        output[f"{column}__slope7"] = series.rolling(7, min_periods=5).apply(_slope, raw=True)[m
+[32m+[m[32m        output[f"{column}__sum30"] = series.rolling(30, min_periods=20).sum()[m
+[32m+[m
+[32m+[m[32m    if station is not None and power is not None:[m
+[32m+[m[32m        station = station.reindex(residuals.index)[VARIABLES][m
+[32m+[m[32m        power = power.reindex(residuals.index)[VARIABLES][m
+[32m+[m[32m        if context_scales is None:[m
+[32m+[m[32m            context_scales = station.std().replace(0, 1.0)[m
+[32m+[m[32m        context_scales = pd.Series(context_scales).reindex(VARIABLES).replace(0, 1.0)[m
+[32m+[m
+[32m+[m[32m        # Independent witness agreement: a replayed station week stops following[m
+[32m+[m[32m        # the current NASA POWER week even when its values remain physically plausible.[m
+[32m+[m[32m        for variable in VARIABLES:[m
+[32m+[m[32m            station_delta = station[variable].diff()[m
+[32m+[m[32m            power_delta = power[variable].diff()[m
+[32m+[m[32m            output[f"context__delta_correlation7__{variable}"] = ([m
+[32m+[m[32m                station_delta.rolling(7, min_periods=5).corr(power_delta)[m
+[32m+[m[32m            )[m
+[32m+[m
+[32m+[m[32m        # Exact/near replay distance against earlier windows. The scale is fitted[m
+[32m+[m[32m        # on clean training years and then frozen for validation and prediction.[m
+[32m+[m[32m        for offset in (7, 28, 364):[m
+[32m+[m[32m            normalized_gap = ([m
+[32m+[m[32m                station - station.shift(offset)[m
+[32m+[m[32m            ).abs().div(context_scales, axis=1)[m
+[32m+[m[32m            daily_distance = normalized_gap.mean(axis=1)[m
+[32m+[m[32m            output[f"context__replay_distance7_back{offset}"] = ([m
+[32m+[m[32m                daily_distance.rolling(7, min_periods=5).mean()[m
+[32m+[m[32m            )[m
+[32m+[m
+[32m+[m[32m        # Simple physical QC flags are inputs, not the main detector.[m
+[32m+[m[32m        output["qc__rh_out_of_range"] = ([m
+[32m+[m[32m            (station["rh_pct"] < 0) | (station["rh_pct"] > 100)[m
+[32m+[m[32m        ).astype(float)[m
+[32m+[m[32m        for variable in ("wind_ms", "precip_mm", "solar_mj_m2"):[m
+[32m+[m[32m            output[f"qc__{variable}_negative"] = (station[variable] < 0).astype(float)[m
+[32m+[m
+[32m+[m[32m    features = pd.DataFrame(output, index=residuals.index)[m
+[32m+[m[32m    # Missing residuals are not silently treated as ordinary values:[m
+[32m+[m[32m    # retain an explicit missingness indicator alongside neutral-filled values.[m
+[32m+[m[32m    missing = features.isna().astype(float)[m
+[32m+[m[32m    missing.columns = [f"{name}__missing" for name in missing.columns][m
+[32m+[m[32m    features = pd.concat([features.fillna(0.0), missing], axis=1)[m
+[32m+[m[32m    features = features.replace([np.inf, -np.inf], 0.0)[m
+[32m+[m[32m    features.index.name = "date"[m
+[32m+[m[32m    return features[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _models(contamination=0.01, random_state=42):[m
+[32m+[m[32m    return {[m
+[32m+[m[32m        "Isolation Forest": IForest(contamination=contamination, random_state=random_state),[m
+[32m+[m[32m        "ECOD": ECOD(contamination=contamination),[m
+[32m+[m[32m        "COPOD": COPOD(contamination=contamination),[m
+[32m+[m[32m        "HBOS": HBOS(contamination=contamination),[m
+[32m+[m[32m        "KNN": KNN(contamination=contamination, n_neighbors=10, method="largest"),[m
+[32m+[m[32m        "LOF": LOF(contamination=contamination, n_neighbors=20),[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _attack_cases(station, site, attack_cfg):[m
+[32m+[m[32m    """Generate labelled official attack cases on the held-out validation year."""[m
+[32m+[m[32m    from sensorguard.pipeline import AttackSpec, inject[m
+[32m+[m
+[32m+[m[32m    onset = str(attack_cfg["onset"])[m
+[32m+[m[32m    cases = [][m
+[32m+[m[32m    for variable in VARIABLES:[m
+[32m+[m[32m        for relative_to in attack_cfg["relative_to"]:[m
+[32m+[m[32m            for sign in (-1, 1):[m
+[32m+[m[32m                spec = AttackSpec([m
+[32m+[m[32m                    attack="step",[m
+[32m+[m[32m                    variables=(variable,),[m
+[32m+[m[32m                    onset=onset,[m
+[32m+[m[32m                    magnitude=float(attack_cfg["step_magnitude"]),[m
+[32m+[m[32m                    sign=sign,[m
+[32m+[m[32m                    relative_to=relative_to,[m
+[32m+[m[32m                    length_days=int(attack_cfg["step_length_days"]),[m
+[32m+[m[32m                )[m
+[32m+[m[32m                cases.append((f"{site}_step_{variable}_{relative_to}_{sign}", inject(station, spec)))[m
+[32m+[m
+[32m+[m[32m                drift_spec = AttackSpec([m
+[32m+[m[32m                    attack="drift",[m
+[32m+[m[32m                    variables=(variable,),[m
+[32m+[m[32m                    onset=onset,[m
+[32m+[m[32m                    magnitude=float(attack_cfg["drift_magnitude"]),[m
+[32m+[m[32m                    sign=sign,[m
+[32m+[m[32m                    relative_to=relative_to,[m
+[32m+[m[32m                    ramp_days=int(attack_cfg["drift_ramp_days"]),[m
+[32m+[m[32m                    hold_days=int(attack_cfg.get("drift_hold_days", 0)),[m
+[32m+[m[32m                )[m
+[32m+[m[32m                cases.append((f"{site}_drift_{variable}_{relative_to}_{sign}", inject(station, drift_spec)))[m
+[32m+[m
+[32m+[m[32m    replay_onset = str(attack_cfg.get("replay_onset", "2024-04-01"))[m
+[32m+[m[32m    for offset in attack_cfg["replay_offsets_days"]:[m
+[32m+[m[32m        spec = AttackSpec([m
+[32m+[m[32m            attack="replay",[m
+[32m+[m[32m            onset=replay_onset,[m
+[32m+[m[32m            length_days=int(attack_cfg["replay_length_days"]),[m
+[32m+[m[32m            source_offset_days=int(offset),[m
+[32m+[m[32m        )[m
+[32m+[m[32m        cases.append((f"{site}_replay_back{offset}", inject(station, spec)))[m
+[32m+[m[32m    return cases[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _metric_row(y_true, scores, threshold):[m
+[32m+[m[32m    y_true = np.asarray(y_true, dtype=int)[m
+[32m+[m[32m    scores = np.asarray(scores, dtype=float)[m
+[32m+[m[32m    predicted = scores > threshold[m
+[32m+[m[32m    return {[m
+[32m+[m[32m        "roc_auc": float(roc_auc_score(y_true, scores)),[m
+[32m+[m[32m        "average_precision": float(average_precision_score(y_true, scores)),[m
+[32m+[m[32m        "recall_at_clean_threshold": float(recall_score(y_true, predicted, zero_division=0)),[m
+[32m+[m[32m        "precision_at_clean_threshold": float(precision_score(y_true, predicted, zero_division=0)),[m
+[32m+[m[32m        "f1_at_clean_threshold": float(f1_score(y_true, predicted, zero_division=0)),[m
+[32m+[m[32m        "false_positive_rate": float(predicted[y_true == 0].mean()) if np.any(y_true == 0) else np.nan,[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef train_detector_m(config_path=None):[m
+[32m+[m[32m    """Train on clean residual windows and rank candidates on held-out attacks."""[m
+[32m+[m[32m    cfg = _load_config(config_path)[m
+[32m+[m[32m    pipeline, *_ = _project_context()[m
+[32m+[m[32m    prep_cfg = pipeline.load_config()[m
+[32m+[m[32m    from sensorguard.processing.calibrate import season_labels[m
+[32m+[m[32m    split = prep_cfg["split"][m
+[32m+[m[32m    detector_cfg = cfg["detector"][m
+[32m+[m[32m    seed = int(cfg.get("random_state", 42))[m
+[32m+[m[32m    contamination = float(detector_cfg.get("contamination", 0.01))[m
+[32m+[m[32m    threshold_quantile = float(detector_cfg.get("clean_threshold_quantile", 0.99))[m
+[32m+[m[32m    threshold_mode = str(detector_cfg.get("threshold_mode", "season"))[m
+[32m+[m[32m    min_season_samples = int(detector_cfg.get("min_season_samples", 20))[m
+[32m+[m[32m    if threshold_mode not in {"global", "site", "season"}:[m
+[32m+[m[32m        raise ValueError("threshold_mode must be global, site or season.")[m
+[32m+[m[32m    if not 0.5 < threshold_quantile < 1.0:[m
+[32m+[m[32m        raise ValueError("clean_threshold_quantile doit être entre 0.5 et 1.0.")[m
+[32m+[m
+[32m+[m[32m    train_start = pd.Timestamp(split["train_start"])[m
+[32m+[m[32m    train_end = pd.Timestamp(split["train_end"])[m
+[32m+[m[32m    validation_start = pd.Timestamp(split["validation_start"])[m
+[32m+[m[32m    validation_end = pd.Timestamp(split["validation_end"])[m
+[32m+[m
+[32m+[m[32m    training_frames = [][m
+[32m+[m[32m    validation_frames = [][m
+[32m+[m[32m    validation_frames_by_site = {}[m
+[32m+[m[32m    clean_preparations = {}[m
+[32m+[m[32m    validation_sites = {}[m
+[32m+[m
+[32m+[m[32m    for site in pipeline.sites(prep_cfg):[m
+[32m+[m[32m        station, power, _ = pipeline.load_site(site, prep_cfg)[m
+[32m+[m[32m        preparation = _fit_preparation(station, power, prep_cfg, train_start, train_end)[m
+[32m+[m[32m        context_scales = station.loc[train_start:train_end, VARIABLES].std().replace(0, 1.0)[m
+[32m+[m[32m        preparation["context_scales"] = context_scales[m
+[32m+[m[32m        clean_preparations[site] = preparation[m
+[32m+[m[32m        residuals = _make_residuals(station, power, preparation, prep_cfg)[m
+[32m+[m[32m        features = build_window_features(residuals, station, power, context_scales)[m
+[32m+[m
+[32m+[m[32m        train_mask = (features.index >= train_start) & (features.index <= train_end)[m
+[32m+[m[32m        validation_mask = (features.index >= validation_start) & (features.index <= validation_end)[m
+[32m+[m[32m        training_frames.append(features.loc[train_mask])[m
+[32m+[m[32m        validation_frames.append(features.loc[validation_mask])[m
+[32m+[m[32m        validation_frames_by_site[site] = features.loc[validation_mask][m
+[32m+[m[32m        validation_sites[site] = {[m
+[32m+[m[32m            "station": station,[m
+[32m+[m[32m            "power": power,[m
+[32m+[m[32m            "validation_mask": validation_mask,[m
+[32m+[m[32m        }[m
+[32m+[m[32m        print([m
+[32m+[m[32m            f"[DATA] {site}: {int(train_mask.sum())} fenêtres propres train, "[m
+[32m+[m[32m            f"{int(validation_mask.sum())} fenêtres propres validation"[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    X_train_df = pd.concat(training_frames, axis=0).sort_index()[m
+[32m+[m[32m    X_clean_val_df = pd.concat(validation_frames, axis=0).sort_index()[m
+[32m+[m[32m    # Constant signals (for example an always-zero QC flag) add distance noise[m
+[32m+[m[32m    # without information, especially for KNN. Keep only train-varying columns.[m
+[32m+[m[32m    feature_names = X_train_df.columns[X_train_df.nunique(dropna=False) > 1].tolist()[m
+[32m+[m[32m    if not feature_names:[m
+[32m+[m[32m        raise ValueError("Aucune caractéristique variable dans les fenêtres propres.")[m
+[32m+[m[32m    X_train_df = X_train_df[feature_names][m
+[32m+[m[32m    X_clean_val_df = X_clean_val_df[feature_names][m
+[32m+[m[32m    validation_frames_by_site = {[m
+[32m+[m[32m        site: frame[feature_names] for site, frame in validation_frames_by_site.items()[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    scaler = RobustScaler()[m
+[32m+[m[32m    X_train = scaler.fit_transform(X_train_df.to_numpy(dtype=float))[m
+[32m+[m[32m    X_clean_val = scaler.transform(X_clean_val_df[feature_names].to_numpy(dtype=float))[m
+[32m+[m
+[32m+[m[32m    attack_features = [][m
+[32m+[m[32m    attack_labels = [][m
+[32m+[m[32m    attack_names = [][m
+[32m+[m[32m    attack_sites = [][m
+[32m+[m[32m    attack_seasons = [][m
+[32m+[m[32m    for site, values in validation_sites.items():[m
+[32m+[m[32m        cases = _attack_cases(values["station"], site, cfg["attack_validation"])[m
+[32m+[m[32m        for case_name, attack_result in cases:[m
+[32m+[m[32m            residuals = _make_residuals([m
+[32m+[m[32m                attack_result.series, values["power"], clean_preparations[site], prep_cfg[m
+[32m+[m[32m            )[m
+[32m+[m[32m            features = build_window_features([m
+[32m+[m[32m                residuals, attack_result.series, values["power"],[m
+[32m+[m[32m                clean_preparations[site]["context_scales"],[m
+[32m+[m[32m            ).reindex(columns=feature_names)[m
+[32m+[m[32m            mask = ([m
+[32m+[m[32m                (features.index >= validation_start)[m
+[32m+[m[32m                & (features.index <= validation_end)[m
+[32m+[m[32m                & values["validation_mask"][m
+[32m+[m[32m            )[m
+[32m+[m[32m            y = attack_result.labels["attacked"].reindex(features.index).fillna(False).astype(int)[m
+[32m+[m[32m            X_case = scaler.transform(features.loc[mask, feature_names].to_numpy(dtype=float))[m
+[32m+[m[32m            y_case = y.loc[mask].to_numpy(dtype=int)[m
+[32m+[m[32m            if y_case.sum() == 0:[m
+[32m+[m[32m                raise ValueError(f"Aucune journée attaquée dans le scénario {case_name}")[m
+[32m+[m[32m            attack_features.append(X_case)[m
+[32m+[m[32m            attack_labels.append(y_case)[m
+[32m+[m[32m            attack_names.append(case_name)[m
+[32m+[m[32m            attack_sites.append(site)[m
+[32m+[m[32m            attack_seasons.append([m
+[32m+[m[32m                season_labels(features.index[mask], prep_cfg["season_definition"]).to_numpy()[m
+[32m+[m[32m            )[m
+[32m+[m[32m        print(f"[ATTACKS] {site}: {len(cases)} scénarios Step/Drift/Replay générés")[m
+[32m+[m
+[32m+[m[32m    model_dir = ROOT / detector_cfg.get("model_directory", "results/models_detector_m")[m
+[32m+[m[32m    model_dir.mkdir(parents=True, exist_ok=True)[m
+[32m+[m[32m    comparison_rows = [][m
+[32m+[m[32m    detailed_rows = [][m
+[32m+[m[32m    fitted_models = {}[m
+[32m+[m[32m    model_thresholds = {}[m
+[32m+[m[32m    candidate_models = _models(contamination, seed)[m
+[32m+[m
+[32m+[m[32m    clean_meta = pd.concat([[m
+[32m+[m[32m        pd.DataFrame({[m
+[32m+[m[32m            "site": site,[m
+[32m+[m[32m            "date": frame.index,[m
+[32m+[m[32m            "season": season_labels(frame.index, prep_cfg["season_definition"]),[m
+[32m+[m[32m        })[m
+[32m+[m[32m        for site, frame in validation_frames_by_site.items()[m
+[32m+[m[32m    ], ignore_index=True)[m
+[32m+[m
+[32m+[m[32m    def clean_scores_for_model(model):[m
+[32m+[m[32m        parts = [][m
+[32m+[m[32m        for site, frame in validation_frames_by_site.items():[m
+[32m+[m[32m            X = scaler.transform(frame.to_numpy(dtype=float))[m
+[32m+[m[32m            parts.append(np.asarray(model.decision_function(X)).reshape(-1))[m
+[32m+[m[32m        return np.concatenate(parts)[m
+[32m+[m
+[32m+[m[32m    def thresholds_for_model(clean_scores):[m
+[32m+[m[32m        frame = clean_meta.copy()[m
+[32m+[m[32m        frame["score"] = clean_scores[m
+[32m+[m[32m        global_thr = float(np.quantile(frame["score"], threshold_quantile))[m
+[32m+[m[32m        site_thr = frame.groupby("site")["score"].quantile(threshold_quantile).to_dict()[m
+[32m+[m[32m        season_thr = frame.groupby(["site", "season"])["score"].quantile(threshold_quantile).to_dict()[m
+[32m+[m[32m        season_counts = frame.groupby(["site", "season"])["score"].size().to_dict()[m
+[32m+[m
+[32m+[m[32m        def get(site, season):[m
+[32m+[m[32m            if threshold_mode == "global":[m
+[32m+[m[32m                return global_thr[m
+[32m+[m[32m            if threshold_mode == "site":[m
+[32m+[m[32m                return site_thr.get(site, global_thr)[m
+[32m+[m[32m            if season_counts.get((site, season), 0) >= min_season_samples:[m
+[32m+[m[32m                return season_thr.get((site, season), site_thr.get(site, global_thr))[m
+[32m+[m[32m            return site_thr.get(site, global_thr)[m
+[32m+[m
+[32m+[m[32m        return {[m
+[32m+[m[32m            "global": global_thr,[m
+[32m+[m[32m            "site": site_thr,[m
+[32m+[m[32m            "season": season_thr,[m
+[32m+[m[32m            "mode": threshold_mode,[m
+[32m+[m[32m            "quantile": threshold_quantile,[m
+[32m+[m[32m        }, get[m
+[32m+[m
+[32m+[m[32m    for name, model in candidate_models.items():[m
+[32m+[m[32m        model.fit(X_train)  # exclusivement les fenǦtres propres 2021-2023[m
+[32m+[m[32m        clean_scores = clean_scores_for_model(model)[m
+[32m+[m[32m        thresholds, get_threshold = thresholds_for_model(clean_scores)[m
+[32m+[m[32m        clean_thresholds = np.array([[m
+[32m+[m[32m            get_threshold(site, season)[m
+[32m+[m[32m            for site, season in zip(clean_meta["site"], clean_meta["season"])[m
+[32m+[m[32m        ])[m
+[32m+[m[32m        scenario_metrics = [][m
+[32m+[m[32m        global_metrics = [][m
+[32m+[m[32m        for case_name, X_case, y_case, case_site, case_seasons in zip([m
+[32m+[m[32m            attack_names, attack_features, attack_labels, attack_sites, attack_seasons[m
+[32m+[m[32m        ):[m
+[32m+[m[32m            scores = np.asarray(model.decision_function(X_case)).reshape(-1)[m
+[32m+[m[32m            case_thresholds = np.array([[m
+[32m+[m[32m                get_threshold(case_site, season) for season in case_seasons[m
+[32m+[m[32m            ])[m
+[32m+[m[32m            case_metrics = _metric_row(y_case, scores, case_thresholds)[m
+[32m+[m[32m            scenario_metrics.append(case_metrics)[m
+[32m+[m[32m            detailed_rows.append({[m
+[32m+[m[32m                "model": name,[m
+[32m+[m[32m                "scenario": case_name,[m
+[32m+[m[32m                "threshold_mode": threshold_mode,[m
+[32m+[m[32m                **case_metrics,[m
+[32m+[m[32m            })[m
+[32m+[m[32m            global_metrics.append(_metric_row(y_case, scores, thresholds["global"]))[m
+[32m+[m[32m            if threshold_mode != "global":[m
+[32m+[m[32m                detailed_rows.append({[m
+[32m+[m[32m                    "model": name,[m
+[32m+[m[32m                    "scenario": case_name,[m
+[32m+[m[32m                    "threshold_mode": "global",[m
+[32m+[m[32m                    **_metric_row(y_case, scores, thresholds["global"]),[m
+[32m+[m[32m                })[m
+[32m+[m
+[32m+[m[32m        metrics = pd.DataFrame(scenario_metrics)[m
+[32m+[m[32m        global_frame = pd.DataFrame(global_metrics)[m
+[32m+[m[32m        row = {[m
+[32m+[m[32m            "model": name,[m
+[32m+[m[32m            "mean_roc_auc_attacks": float(metrics["roc_auc"].mean()),[m
+[32m+[m[32m            "mean_average_precision_attacks": float(metrics["average_precision"].mean()),[m
+[32m+[m[32m            "mean_recall_at_1pct_fpr": float(metrics["recall_at_clean_threshold"].mean()),[m
+[32m+[m[32m            "mean_precision": float(metrics["precision_at_clean_threshold"].mean()),[m
+[32m+[m[32m            "mean_f1": float(metrics["f1_at_clean_threshold"].mean()),[m
+[32m+[m[32m            "clean_validation_fpr": float((clean_scores > clean_thresholds).mean()),[m
+[32m+[m[32m            "clean_validation_fpr_global": float((clean_scores > thresholds["global"]).mean()),[m
+[32m+[m[32m            "clean_threshold": thresholds["global"],[m
+[32m+[m[32m            "threshold_mode": threshold_mode,[m
+[32m+[m[32m            "threshold_quantile": threshold_quantile,[m
+[32m+[m[32m            "mean_recall_at_1pct_fpr_global": float(global_frame["recall_at_clean_threshold"].mean()),[m
+[32m+[m[32m            "mean_precision_global": float(global_frame["precision_at_clean_threshold"].mean()),[m
+[32m+[m[32m            "mean_f1_global": float(global_frame["f1_at_clean_threshold"].mean()),[m
+[32m+[m[32m            "training_clean_windows": int(len(X_train)),[m
+[32m+[m[32m            "validation_clean_windows": int(len(X_clean_val)),[m
+[32m+[m[32m            "attack_scenarios": int(len(scenario_metrics)),[m
+[32m+[m[32m        }[m
+[32m+[m[32m        comparison_rows.append(row)[m
+[32m+[m[32m        fitted_models[name] = model[m
+[32m+[m[32m        model_thresholds[name] = thresholds[m
+[32m+[m[32m        print([m
+[32m+[m[32m            f"[COMPARE] {name}: AP={row['mean_average_precision_attacks']:.4f}, "[m
+[32m+[m[32m            f"AUC={row['mean_roc_auc_attacks']:.4f}, "[m
+[32m+[m[32m            f"precision={row['mean_precision']:.4f}, "[m
+[32m+[m[32m            f"recall={row['mean_recall_at_1pct_fpr']:.4f}, "[m
+[32m+[m[32m            f"F1={row['mean_f1']:.4f}, "[m
+[32m+[m[32m            f"FPR={row['clean_validation_fpr']:.2%}"[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    comparison = pd.DataFrame(comparison_rows).sort_values([m
+[32m+[m[32m        ["mean_average_precision_attacks", "mean_roc_auc_attacks", "mean_recall_at_1pct_fpr"],[m
+[32m+[m[32m        ascending=False,[m
+[32m+[m[32m    ).reset_index(drop=True)[m
+[32m+[m[32m    comparison.insert(0, "rank", np.arange(1, len(comparison) + 1))[m
+[32m+[m[32m    comparison.to_csv(model_dir / "model_comparison.csv", index=False)[m
+[32m+[m[32m    pd.DataFrame(detailed_rows).to_csv([m
+[32m+[m[32m        model_dir / "attack_scenario_metrics.csv", index=False[m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m[32m    chosen_name = str(comparison.iloc[0]["model"])[m
+[32m+[m[32m    chosen_thresholds = model_thresholds[chosen_name][m
+[32m+[m[32m    best_model = fitted_models[chosen_name][m
+[32m+[m
+[32m+[m[32m    # Save the exact train-only preparation and model used for the honest[m
+[32m+[m[32m    # held-out 2024 evaluation. Do not refit on validation attacks or validation data.[m
+[32m+[m[32m    joblib.dump(best_model, model_dir / "best_model_m.pkl")[m
+[32m+[m[32m    joblib.dump(scaler, model_dir / "scaler_m.pkl")[m
+[32m+[m[32m    joblib.dump(feature_names, model_dir / "features_m.pkl")[m
+[32m+[m[32m    joblib.dump(clean_preparations, model_dir / "preparation_m.pkl")[m
+[32m+[m[32m    joblib.dump(chosen_thresholds["global"], model_dir / "threshold_m.pkl")[m
+[32m+[m[32m    joblib.dump(chosen_thresholds, model_dir / "thresholds_m.pkl")[m
+[32m+[m[32m    joblib.dump(fitted_models, model_dir / "candidate_models_m.pkl")[m
+[32m+[m
+[32m+[m[32m    print(f"[OK] Modèle sélectionné sur les attaques officielles : {chosen_name}")[m
+[32m+[m[32m    print(f"[OK] Modèle entraîné sur {len(X_train)} fenêtres propres uniquement.")[m
+[32m+[m[32m    print(f"[OK] Comparaison : {model_dir / 'model_comparison.csv'}")[m
+[32m+[m[32m    print("[INFO] Les attaques ont servi à l'évaluation, jamais à l'entraînement.")[m
+[32m+[m[32m    return {[m
+[32m+[m[32m        "model_name": chosen_name,[m
+[32m+[m[32m        "training_clean_windows": int(len(X_train)),[m
+[32m+[m[32m        "validation_clean_windows": int(len(X_clean_val)),[m
+[32m+[m[32m        "attack_scenarios": int(len(attack_names)),[m
+[32m+[m[32m        "model_dir": str(model_dir),[m
+[32m+[m[32m        "comparison": comparison.to_dict(orient="records"),[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef _read_daily_frame(data):[m
+[32m+[m[32m    if isinstance(data, (str, Path)):[m
+[32m+[m[32m        from sensorguard.processing.calibrate import read_cleaned_daily_table[m
+[32m+[m[32m        frame = read_cleaned_daily_table(data)[m
+[32m+[m[32m    else:[m
+[32m+[m[32m        frame = data.copy()[m
+[32m+[m[32m        if "date" in frame.columns:[m
+[32m+[m[32m            frame["date"] = pd.to_datetime(frame["date"], errors="raise")[m
+[32m+[m[32m            frame = frame.set_index("date")[m
+[32m+[m[32m        frame.index = pd.to_datetime(frame.index, errors="raise")[m
+[32m+[m[32m        frame = frame.sort_index()[m
+[32m+[m[32m    missing = [column for column in VARIABLES if column not in frame.columns][m
+[32m+[m[32m    if missing:[m
+[32m+[m[32m        raise ValueError(f"Colonnes météo manquantes : {missing}")[m
+[32m+[m[32m    return frame[VARIABLES].copy()[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef predict_detector_m(station_data, power_data, site, config_path=None):[m
+[32m+[m[32m    """Score a station using its paired POWER reference and saved clean calibration."""[m
+[32m+[m[32m    cfg = _load_config(config_path)[m
+[32m+[m[32m    model_dir = ROOT / cfg["detector"].get("model_directory", "results/models_detector_m")[m
+[32m+[m[32m    required = [[m
+[32m+[m[32m        "best_model_m.pkl", "scaler_m.pkl", "features_m.pkl",[m
+[32m+[m[32m        "preparation_m.pkl", "threshold_m.pkl",[m
+[32m+[m[32m    ][m
+[32m+[m[32m    missing_files = [name for name in required if not (model_dir / name).is_file()][m
+[32m+[m[32m    if missing_files:[m
+[32m+[m[32m        raise FileNotFoundError([m
+[32m+[m[32m            f"Artefacts manquants : {missing_files}. Lancez d'abord train_detector_m.py."[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    pipeline, *_ = _project_context()[m
+[32m+[m[32m    prep_cfg = pipeline.load_config()[m
+[32m+[m[32m    from sensorguard.processing.calibrate import season_labels[m
+[32m+[m[32m    station = _read_daily_frame(station_data)[m
+[32m+[m[32m    power = _read_daily_frame(power_data)[m
+[32m+[m[32m    preparation_by_site = joblib.load(model_dir / "preparation_m.pkl")[m
+[32m+[m[32m    if site not in preparation_by_site:[m
+[32m+[m[32m        raise ValueError([m
+[32m+[m[32m            f"Site {site!r} inconnu. Sites calibrés : {sorted(preparation_by_site)}"[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    preparation = preparation_by_site[site][m
+[32m+[m[32m    residuals = _make_residuals(station, power, preparation, prep_cfg)[m
+[32m+[m[32m    features = build_window_features([m
+[32m+[m[32m        residuals, station, power, preparation.get("context_scales")[m
+[32m+[m[32m    )[m
+[32m+[m[32m    feature_names = joblib.load(model_dir / "features_m.pkl")[m
+[32m+[m[32m    features = features.reindex(columns=feature_names, fill_value=0.0)[m
+[32m+[m
+[32m+[m[32m    scaler = joblib.load(model_dir / "scaler_m.pkl")[m
+[32m+[m[32m    model = joblib.load(model_dir / "best_model_m.pkl")[m
+[32m+[m[32m    thresholds_path = model_dir / "thresholds_m.pkl"[m
+[32m+[m[32m    if thresholds_path.is_file():[m
+[32m+[m[32m        thresholds = joblib.load(thresholds_path)[m
+[32m+[m[32m    else:[m
+[32m+[m[32m        thresholds = {[m
+[32m+[m[32m            "global": float(joblib.load(model_dir / "threshold_m.pkl")),[m
+[32m+[m[32m            "site": {},[m
+[32m+[m[32m            "season": {},[m
+[32m+[m[32m            "mode": "global",[m
+[32m+[m[32m        }[m
+[32m+[m[32m    X = scaler.transform(features.to_numpy(dtype=float))[m
+[32m+[m[32m    scores = np.asarray(model.decision_function(X)).reshape(-1)[m
+[32m+[m
+[32m+[m[32m    mode = str(thresholds.get("mode", "global"))[m
+[32m+[m[32m    seasons = season_labels(features.index, prep_cfg["season_definition"])[m
+[32m+[m
+[32m+[m[32m    def threshold_for(season):[m
+[32m+[m[32m        if mode == "global":[m
+[32m+[m[32m            return thresholds["global"][m
+[32m+[m[32m        if mode == "site":[m
+[32m+[m[32m            return thresholds.get("site", {}).get(site, thresholds["global"])[m
+[32m+[m[32m        return thresholds.get("season", {}).get([m
+[32m+[m[32m            (site, season), thresholds.get("site", {}).get(site, thresholds["global"])[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    day_thresholds = np.array([threshold_for(season) for season in seasons])[m
+[32m+[m[32m    result = pd.DataFrame(index=features.index)[m
+[32m+[m[32m    result["anomaly_score"] = scores[m
+[32m+[m[32m    result["is_anomaly"] = (scores > day_thresholds).astype(int)[m
+[32m+[m[32m    result.index.name = "date"[m
+[32m+[m[32m    return result[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef detect_anomalies(station_data, power_data, site, config_path=None):[m
+[32m+[m[32m    result = predict_detector_m(station_data, power_data, site, config_path)[m
+[32m+[m[32m    print([m
+[32m+[m[32m        f"Détection terminée : {int(result['is_anomaly'].sum())} anomalie(s) "[m
+[32m+[m[32m        f"/ {len(result)} jours."[m
+[32m+[m[32m    )[m
+[32m+[m[32m    return result[m
