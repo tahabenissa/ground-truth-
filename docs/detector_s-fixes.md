@@ -2,7 +2,7 @@
 
 Branch `feat/detector-s`, started from `main` at `58ba65f` (after the detector S work was merged, PR #11). This file records exactly what was changed in detector S, why, and what the first run on the three development sites showed. The detector descriptions themselves are in [detector_s.md](detector_s.md).
 
-**State in one line:** five bugs fixed, replay rewritten, detector S connected to the pipeline. On real data, replay and Mahalanobis behave well. CUSUM, change point and trend still raise far too many false alarms because the residuals shift a little from one year to the next. That is the next fix (section 6).
+**State in one line:** five bugs fixed, replay rewritten, detector S connected to the pipeline (sections 2 to 5). Then the false-alarm problem was diagnosed (section 6) and fixed (section 9): every threshold is now set from a false-alarm budget on the clean training years, and on real 2024 data the CUSUM gives 1 to 4 false alarms per station-year.
 
 ---
 
@@ -263,3 +263,102 @@ Option 2 is the most defensible and fits the time left. It is the planned next c
 | `src/sensorguard/detect/statistical.py` | new: runs detector S on a pipeline run and evaluates it |
 | `tests/test_detector_ar.py` | fixture adds station columns; corrected CUSUM formula test; 2 new tests; replay test now uses station values |
 | `docs/detector_s-fixes.md` | this file |
+
+---
+
+## 9. Step 2: thresholds from a false-alarm budget
+
+### 9.1 What the diagnosis showed
+
+Removing the yearly shift (section 6, option 2) was implemented first (`detector_s/baseline.py`) and measured. It did **not** fix the false alarms. The monthly means of the clean residuals explain why:
+
+| Month (clean, no attack) | FAWN temp_c | Kansas rh_pct |
+|---|---|---|
+| 2024-01 | +1.09 | −0.59 |
+| 2024-03 | +1.45 | −0.89 |
+| 2024-06 | −0.73 | −1.44 |
+| 2024-09 | +0.82 | +0.79 |
+| 2024-10 | +1.43 | −0.19 |
+
+The station-minus-POWER residual wanders by about ±1 σ for one to three months at a time with no attack. NASA POWER averages a grid cell about 50 km wide, and in some weather patterns a single field reads differently from that average for weeks. A 12 % step is 1.3–4 σ (section 5), so some natural months look like a small attack. A 180-day baseline cannot follow wanderings that last one to three months.
+
+**Consequence for the design:** no fixed threshold separates attacks from natural wandering at every site. The threshold has to be a stated trade-off between false alarms and detection, and that trade-off has to come from data.
+
+### 9.2 CUSUM restarted after every alarm (`cusum.py`, `stats.cusum_restart`)
+
+Before, once the CUSUM crossed its threshold it stayed above it for weeks. One natural wandering became weeks of "alarm". Now, as in Page's original CUSUM, every sum **restarts at zero after an alarm**.
+
+- An alarm is one **event**. This matches the metric the brief requires: *false alarms per station per year*.
+- A lasting attack produces **repeated alarms**, a few days apart. The repetition is itself evidence, and the trust score will use it.
+- Alarms closer than 14 days (`merge_gap_days`) form one **episode**. Each episode gets an estimated onset (the day after the alarming sum was last at zero), a type (step or drift, from a Mann-Kendall test from onset to end), a direction and the variable that raised it.
+
+The separate change-point detector computed the same CUSUM a second time, so its dating moved into `CusumDetector.episodes`. `ChangePointDetector` is now a thin subclass, kept for the `change_point.test_variables` option.
+
+### 9.3 Thresholds from a false-alarm budget on the training years
+
+`cusum.threshold: auto` sets the threshold *h* as the **lowest value that gives at most `target_false_alarms_per_year` alarms per year on the clean training years** (2021–2023). It is found by bisection (`stats.calibrate_threshold`), since a higher *h* never gives more alarms. The slack is now *k* = 0.5 σ, the usual choice for detecting a shift of about 1 σ.
+
+Fitted thresholds with a budget of 1 alarm per year:
+
+| Site | CUSUM *h* | train alarms per year reached |
+|---|---|---|
+| AZMET | 8.9 | 0.67 |
+| FAWN | 14.2 | 0.67 |
+| Kansas | 8.6 | 0.67 |
+
+FAWN needs a much higher threshold because its residuals wander the most. The method adapts to each site without anyone setting a number by hand. This matters because the final test site is hidden.
+
+### 9.4 Trend detector: prewhitening and a threshold that matches the score (`trend.py`)
+
+Two errors were found while testing:
+
+1. **Threshold and score didn't match.** The threshold was a quantile of single-variable |z| values, but the score is the **largest** |z| over 4 variables, which is naturally higher.
+2. **Mann-Kendall assumes independent days.** The residuals are autocorrelated (φ ≈ 0.1–0.7), which inflates *z*. The test now runs on the AR(1) prediction errors (**prewhitening**). A real drift survives this: for x_t = a·t, the prediction error is (1 − φ)·a·t + φ·a, still a trend.
+
+The threshold is the **larger** of:
+- the theoretical critical value at significance 0.001, **Bonferroni-corrected** for the 4 variables (|z| > 3.66), which protects against a short training period (overlapping 150-day windows make three years worth only a few independent windows);
+- the value calibrated on the training years for the false-alarm budget, which protects against real data noisier than the theory.
+
+On real data the calibrated value wins (4.2–5.1 against 3.66).
+
+### 9.5 Results on real data (budget 1 false alarm per year, baseline off)
+
+Sites AZMET, FAWN and Kansas; fit 2021–2023, score 2024; attacker at the station (P1); onset 2024-04-01; 12 % step for 60 days, drift to 15 % over 60 days then held 30 days.
+
+**False alarms on clean 2024 data**, as separate alarms per year, with the share of days flagged in brackets:
+
+| Detector | AZMET | FAWN | Kansas |
+|---|---|---|---|
+| CUSUM | 1 (0.3 %) | 4 (1.1 %) | 3 (0.8 %) |
+| Mahalanobis | 2 (0.5 %) | 1 (0.3 %) | 3 (0.8 %) |
+| replay | 0 | 0 | 0 |
+| trend (not in combined flag) | 0 | 7 (20 %) | 6 (8.7 %) |
+
+**CUSUM detection**: number of sites detected out of 3, with the median days from onset to first alarm:
+
+| Variable | 12 % step | drift to 15 % |
+|---|---|---|
+| temp_c | 3 / 3, 12 days | 3 / 3, 53 days |
+| solar_mj_m2 | 3 / 3, 6 days | 3 / 3, 21 days |
+| wind_ms | 2 / 3, 32 days | 2 / 3, 60 days |
+| rh_pct | 1 / 3, 37 days | 1 / 3, 46 days |
+
+**Replay** (section 5): detected on the first replayed day at all 3 sites, 0 false alarms.
+
+**Reading the results:**
+- Temperature and solar attacks are caught at every site. The step is caught within 1–2 weeks, the drift once it has grown to about half its final size.
+- Humidity and wind attacks are often **not** caught. At AZMET and Kansas the 12 % humidity step is only 0.09–0.66 σ, smaller than the natural monthly wandering. This is a limit of comparing a point station with a 50 km reference, not a tuning problem, and the report must say so.
+- **Mahalanobis "detects" every attack at day 21. This is a chance alarm, not a detection.** It raises 1–3 false alarms a year, and one happens to fall around 22 April 2024 inside every attack window. A fair detection metric must not count alarms that also occur on the same days without the attack. The evaluation step will fix this by comparing every attacked run with the clean run of the same site.
+
+### 9.6 Choices recorded in `config/detector_s.yaml`
+
+| Setting | Value | Why |
+|---|---|---|
+| `cusum.slack` | 0.5 σ | usual choice for detecting a shift of about 1 σ |
+| `cusum.threshold` | auto, 1 false alarm per year on train | ties *h* to the metric in the brief; adapts to each site |
+| `baseline.enabled` | false | measured: FAWN 4 → 2 but Kansas 3 → 5 false alarms per year; no clear gain, so the simpler model was kept (ablation result for the report) |
+| `combined_flag_detectors` | cusum, replay, Mahalanobis | trend left out: it flags 9–20 % of clean days at FAWN and Kansas, because a 150-day window stays over the threshold for weeks |
+
+### 9.7 Tests
+
+All 17 detector tests pass, and the full suite gives 135 passed. `test_clean_noise_gives_few_alarms` passes without loosening it: CUSUM, trend, replay and Mahalanobis all stay under 2 % of days on 200 days of clean noise.

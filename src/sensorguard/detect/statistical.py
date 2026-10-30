@@ -11,7 +11,11 @@ for residuals, ``station_<var>`` for station values), fits each detector on the
 train period only and scores the scoring period (the validation year by
 default).
 
-The combined flag is a plain OR of the detector flags.  Fusing them into a
+Before fitting, the slow year-to-year shift is removed from the residuals
+(``baseline`` section of the config, see ``detector_s/baseline.py``).
+
+The combined flag is a plain OR of the flags of ``combined_flag_detectors``
+(config); the others are still computed and reported.  Fusing them into a
 compromise probability is the job of the trust score, not of detector S.
 """
 
@@ -24,20 +28,21 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from sensorguard.processing.detector_s.base import load_detector_config
-from sensorguard.processing.detector_s.change_point import ChangePointDetector
+from sensorguard.processing.detector_s import baseline
+from sensorguard.processing.detector_s.base import load_detector_config, monitored_variables
 from sensorguard.processing.detector_s.cusum import CusumDetector
 from sensorguard.processing.detector_s.mahalanobis import MahalanobisDetector
 from sensorguard.processing.detector_s.replay import ReplayDetector
 from sensorguard.processing.detector_s.trend import TrendDetector
 
-DETECTORS = (CusumDetector, ChangePointDetector, TrendDetector, ReplayDetector, MahalanobisDetector)
+# Change-point dating comes from CusumDetector.episodes, so ChangePointDetector is not run separately.
+DETECTORS = (CusumDetector, TrendDetector, ReplayDetector, MahalanobisDetector)
 
 
 @dataclass
 class DetectorSResult:
-    daily: pd.DataFrame                  # scoring period: <name>_score, <name>_flag, flag (OR of all)
-    episodes: list[dict]                 # change-point episodes with estimated onset
+    daily: pd.DataFrame                  # scoring period: <name>_score, <name>_flag, flag (OR of combined_flag_detectors)
+    episodes: list[dict]                 # CUSUM episodes with estimated onset date and type
     params: dict[str, Any]               # fitted parameters per detector (thresholds etc.)
     seconds: dict[str, float] = field(default_factory=dict)
 
@@ -58,6 +63,11 @@ def run(reference: pd.DataFrame, received: pd.DataFrame, split: dict[str, str],
     """Fit on [train_start, train_end], score [validation_start, validation_end]."""
     cfg = cfg or load_detector_config()
     frame = detector_frame(reference, received)
+    # Slow-shift removal runs on the whole history, before the split, so the
+    # scoring period starts with a full window of past days.  Residual columns
+    # only: the replay matcher needs the raw station values.
+    residual_cols = [cfg["residual_variables"][v] for v in monitored_variables(cfg)]
+    frame = baseline.remove_baseline(frame, residual_cols, cfg)
     train = frame.loc[split["train_start"] : split["train_end"]]
     test = frame.loc[split["validation_start"] : split["validation_end"]]
     columns: dict[str, pd.Series] = {}
@@ -69,22 +79,31 @@ def run(reference: pd.DataFrame, received: pd.DataFrame, split: dict[str, str],
         t = time.perf_counter()
         p = det.fit(train, cfg)
         out = det.score(test, p, cfg)
-        if isinstance(det, ChangePointDetector):
+        if isinstance(det, CusumDetector):
             episodes = det.episodes(test, p, cfg)
         seconds[det.name] = time.perf_counter() - t
         columns[f"{det.name}_score"] = out["score"].astype(float)
         columns[f"{det.name}_flag"] = out["flag"].astype(int)
         params[det.name] = {k: v for k, v in p.items() if k not in ("history", "train_history", "train_blocks")}
     daily = pd.DataFrame(columns, index=test.index)
-    daily["flag"] = daily[[c for c in daily.columns if c.endswith("_flag")]].max(axis=1).astype(int)
+    combined = cfg.get("combined_flag_detectors") or [d.name for d in (cls() for cls in detectors)]
+    daily["flag"] = daily[[f"{n}_flag" for n in combined if f"{n}_flag" in daily]].max(axis=1).astype(int)
     return DetectorSResult(daily, episodes, params, seconds)
 
 
+def alarm_events(flags: pd.Series) -> int:
+    """Number of separate alarms: runs of consecutive flagged days count once."""
+    f = flags.astype(bool).to_numpy()
+    return int(f[0] + np.sum(f[1:] & ~f[:-1])) if f.size else 0
+
+
 def evaluate(daily: pd.DataFrame, attacked: pd.Series) -> pd.DataFrame:
-    """Per detector: share of attacked days flagged, delay to first flag, clean-day alarm rate.
+    """Per detector: detected or not, delay to first flag, false alarms.
 
     ``attacked`` is the per-day label (True on attacked days that reached the
-    pipeline).  Days with no score count as not flagged.
+    pipeline).  Days with no score count as not flagged.  False alarms are
+    given two ways: the share of clean days flagged, and separate alarm events
+    per year on clean days (a run of flagged days counts once).
     """
     attacked = attacked.reindex(daily.index).fillna(False).astype(bool)
     att_days = daily.index[attacked]
@@ -100,5 +119,7 @@ def evaluate(daily: pd.DataFrame, attacked: pd.Series) -> pd.DataFrame:
             "flagged_in_attack": float(hits.mean()) if len(att_days) else np.nan,
             "days_to_first_flag": float((first - att_days[0]).days) if pd.notna(first) else np.nan,
             "false_alarm_rate": float(flags[~attacked].mean()) if (~attacked).any() else np.nan,
+            "false_alarms_per_year": (alarm_events(flags[~attacked]) / ((~attacked).sum() / 365.25)
+                                      if (~attacked).any() else np.nan),
         })
     return pd.DataFrame(rows).set_index("detector")

@@ -115,6 +115,103 @@ def cusum_up_down(whitened: np.ndarray, slack: float) -> tuple[np.ndarray, np.nd
     return up, down
 
 
+def cusum_restart(whitened: np.ndarray, slack: float, threshold: float) -> dict[str, np.ndarray]:
+    """Two-sided CUSUM on several variables at once, restarted after every alarm.
+
+    ``whitened`` has one row per day and one column per variable.  Each
+    variable keeps its own up/down sums.  The day's statistic is the largest
+    sum over all variables and both sides; when it crosses ``threshold`` the
+    day is an alarm and every sum restarts at zero the next day (Page's
+    CUSUM).  A NaN value holds that variable's sums for the day.
+
+    Returns ``stat`` (n,), ``alarm`` (n, bool), ``up`` and ``down`` (n, v),
+    where up/down are the sums BEFORE the restart, so the onset of an alarm
+    can still be read from them.
+    """
+    w = np.asarray(whitened, dtype=float)
+    if w.ndim == 1:
+        w = w[:, None]
+    n, v = w.shape
+    up = np.zeros((n, v))
+    down = np.zeros((n, v))
+    stat = np.zeros(n)
+    alarm = np.zeros(n, dtype=bool)
+    cur_up = np.zeros(v)
+    cur_down = np.zeros(v)
+    for t in range(n):
+        x = w[t]
+        ok = np.isfinite(x)
+        cur_up = np.where(ok, np.maximum(0.0, cur_up + np.where(ok, x, 0.0) - slack), cur_up)
+        cur_down = np.where(ok, np.minimum(0.0, cur_down + np.where(ok, x, 0.0) + slack), cur_down)
+        up[t], down[t] = cur_up, cur_down
+        stat[t] = max(cur_up.max(), (-cur_down).max())
+        if stat[t] > threshold:
+            alarm[t] = True
+            cur_up = np.zeros(v)
+            cur_down = np.zeros(v)
+    return {"stat": stat, "alarm": alarm, "up": up, "down": down}
+
+
+def calibrate_threshold(whitened: np.ndarray, slack: float, alarms_per_year: float,
+                        low: float = 0.5, high: float = 100.0, tol: float = 0.05) -> tuple[float, float]:
+    """Lowest threshold whose alarm count on *whitened* (clean train days) is at most the target.
+
+    The target is ``alarms_per_year`` times the number of years in the data.
+    A higher threshold never gives more alarms, so bisection finds it.
+    Returns (threshold, alarms per year actually reached on train).
+    """
+    n = np.asarray(whitened).shape[0]
+    years = n / 365.25
+    allowed = alarms_per_year * years
+
+    def count(h: float) -> int:
+        return int(cusum_restart(whitened, slack, h)["alarm"].sum())
+
+    if count(low) <= allowed:
+        high = low
+    while high - low > tol:
+        mid = 0.5 * (low + high)
+        if count(mid) <= allowed:
+            high = mid
+        else:
+            low = mid
+    return float(high), float(count(high) / years)
+
+
+def alarm_events(flags: np.ndarray) -> int:
+    """Separate alarms in a flag array: a run of consecutive flagged days counts once."""
+    f = np.asarray(flags, dtype=bool)
+    return int(f[0] + np.sum(f[1:] & ~f[:-1])) if f.size else 0
+
+
+def threshold_for_events(stat: np.ndarray, alarms_per_year: float) -> tuple[float, float]:
+    """Lowest threshold h such that ``stat > h`` gives at most the target alarm events per year.
+
+    For detectors whose flag is simply ``stat > h`` (trend).  ``stat`` is the
+    statistic on the clean train days; NaN days are never flagged.  Returns
+    (threshold, alarm events per year reached on train).
+    """
+    s = np.asarray(stat, dtype=float)
+    years = s.size / 365.25
+    allowed = alarms_per_year * years
+    finite = np.sort(np.unique(s[np.isfinite(s)]))
+    if finite.size == 0:
+        return float("inf"), 0.0
+
+    def events(h: float) -> int:
+        return alarm_events(np.isfinite(s) & (s > h))
+
+    lo, hi = 0, finite.size - 1          # events(finite[hi]) == 0 <= allowed
+    while lo < hi:                        # smallest index whose threshold is allowed
+        mid = (lo + hi) // 2
+        if events(finite[mid]) <= allowed:
+            hi = mid
+        else:
+            lo = mid + 1
+    h = float(finite[lo])
+    return h, float(events(h) / years)
+
+
 def cusum_onset(up: np.ndarray, down: np.ndarray, alarm: int) -> int:
     """Estimated change day for an alarm raised at index ``alarm``.
 
