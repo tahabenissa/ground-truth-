@@ -549,8 +549,9 @@ class SimulateTab(ttk.Frame):
             self.v[key] = tk.StringVar(value=default)
             ttk.Combobox(box, textvariable=self.v[key], values=values, width=12, state="readonly").grid(row=i, column=1, pady=1)
         i = len(rows)
-        for key, default in (("size (fraction)", "0.12"), ("onset", "2024-04-15"), ("length days (step, replay)", "60"),
-                             ("ramp days (drift)", "60"), ("hold days (drift)", "30"), ("replay source, days back", "7")):
+        for key, default in (("size (fraction)", "0.12"), ("onset", "2024-04-15"), ("step length, days", "60"),
+                             ("ramp days (drift)", "60"), ("hold days (drift)", "30"),
+                             ("replay length, days", "7"), ("replay source, days back", "7")):
             ttk.Label(box, text=key).grid(row=i, column=0, sticky="w")
             self.v[key] = tk.StringVar(value=default)
             ttk.Entry(box, textvariable=self.v[key], width=12).grid(row=i, column=1, pady=1)
@@ -569,11 +570,18 @@ class SimulateTab(ttk.Frame):
 
     def _spec(self) -> pl.AttackSpec:
         g = lambda k: self.v[k].get()  # noqa: E731
-        return pl.AttackSpec(attack=g("attack"), variables=tuple(v for v, b in self.vars.items() if b.get()) or ("temp_c",),
+        attack = g("attack")
+        length = int(g("replay length, days") if attack == "replay" else g("step length, days"))
+        offset = int(g("replay source, days back"))
+        if attack == "replay" and offset < length:
+            # copying from fewer days back than the replay lasts would copy days the attacker already replaced
+            raise ValueError(f"A replay of {length} days must copy from at least {length} days back "
+                             f"(you set {offset}), so that the copied days are genuine readings.")
+        return pl.AttackSpec(attack=attack, variables=tuple(v for v, b in self.vars.items() if b.get()) or ("temp_c",),
                              onset=g("onset"), magnitude=float(g("size (fraction)")), sign=1 if g("sign") == "up" else -1,
-                             relative_to=g("12 % of"), length_days=int(g("length days (step, replay)")),
+                             relative_to=g("12 % of"), length_days=length,
                              ramp_days=int(g("ramp days (drift)")), hold_days=int(g("hold days (drift)")),
-                             source_offset_days=int(g("replay source, days back")), position=g("position"))
+                             source_offset_days=offset, position=g("position"))
 
     def run(self):
         try:
