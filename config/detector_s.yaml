@@ -37,6 +37,16 @@ residual_variables:
   wind_ms: reference_wind_ms
   precip_mm: reference_precip_mm
   solar_mj_m2: reference_solar_mj_m2
+# Variables actually scored by the detectors.  precip_mm is excluded: its
+# residual is NaN on dry-dry days (station and POWER both <= 0.1 mm), about
+# 40 to 70 percent of days depending on the site, so including it would blind
+# every detector most of the time.  Chi-square degrees of freedom (Mahalanobis)
+# come from the length of this list.
+monitored_variables:
+  - temp_c
+  - rh_pct
+  - wind_ms
+  - solar_mj_m2
 
 # ---
 # Mahalanobis: robust centre/scale + regularized covariance.
@@ -51,13 +61,21 @@ mahalanobis:
 # ---
 # CUSUM on residual series, after whitening with an AR model fitted on train.
 # k = slack, h = threshold.  NaN in a variable -> NaN score and flag 0, same
-# detector-wide rule for the combined series.
+# detector-wide rule for the combined series.  nan_policy defines what CUSUM
+# does on a NaN day: "hold" keeps the up/down accumulators at their previous
+# value (not reset to zero, the NaN is not filled or interpolated); that day's
+# score is NaN and its flag is 0, and the held state continues into the next
+# day.
 # ---
 cusum:
   ar_order: 1
   slack: 0.25
   threshold: 4.0
   min_train_days_per_variable: 100
+  nan_policy: hold
+  # Switch: true = CUSUM on residuals whitened with the train AR model;
+  # false = CUSUM on the raw standardized residuals (no AR filter).
+  ar_whitening: true
 
 # ---
 # Change-point dating.  Runs binary segmentation on a residual series.  The main
@@ -68,6 +86,10 @@ change_point:
   min_segment_days: 14
   min_episodes: 2
   train_null_quantile: 0.999
+  # Episode typing: Mann-Kendall on the whitened series inside an alarm
+  # episode.  |z| above the two-sided normal quantile at 1 - drift_alpha / 2
+  # -> "drift"; otherwise -> "step".
+  drift_alpha: 0.05
   test_variables:
     - temp_c
     - rh_pct
@@ -83,6 +105,13 @@ trend:
   train_quantile: 0.99
   significance_level: 0.001
   min_train_days: 100
+  # Maximum share of missing days allowed inside a rolling window.  A window
+  # with more missing days than this is not scored (score NaN, flag 0).
+  max_missing_share: 0.20
+  # When true, the 2024 rolling window starts with the last window_days of
+  # the 2023 residuals (past data only).  Fit is unchanged; this only gives
+  # early-2024 windows a full history so more days are scored.
+  use_train_history: true
 
 # ---
 # Replay: compare a block of N days against every earlier block.

@@ -11,7 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg", force=True)
 
-__all__ = ["Detector", "detect_day", "load_detector_config"]
+__all__ = ["Detector", "load_detector_config"]
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,12 +68,24 @@ def variables(cfg: dict[str, Any]) -> list[str]:
     return list(cfg.get("variables", []))
 
 
+def monitored_variables(cfg: dict[str, Any]) -> list[str]:
+    """Variables the detectors actually score for a run.
+
+    Defaults to the full ``variables`` list.  ``precip_mm`` is excluded: it is
+    NaN on dry-dry days and would otherwise blind every detector on those days.
+    Use this everywhere (not ``variables``) when choosing which columns to
+    score and which degrees of freedom a chi-square threshold should carry.
+    """
+    return list(cfg.get("monitored_variables", variables(cfg)))
+
+
 def residual_columns(cfg: dict[str, Any]) -> dict[str, str]:
     """Explicit mapping from logical variable to the written standardized residual column."""
     explicit = cfg.get("residual_variables")
     if explicit:
         return {str(k): str(v) for k, v in explicit.items()}
-    return {var: f"reference_{var}" for var in variables(cfg)}
+    return {var: f"reference_{var}" for var in monitored_variables(cfg)}
+
 
 
 def resolve_site_residuals(site: str, cfg: dict[str, Any]) -> Path:

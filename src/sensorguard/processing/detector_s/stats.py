@@ -85,12 +85,21 @@ def whiten(series: pd.Series, ar_coef: np.ndarray, sigma: float, order: int) -> 
 
 
 def cusum_up_down(whitened: np.ndarray, slack: float) -> tuple[np.ndarray, np.ndarray]:
-    """Return upward and downward CUSUM arrays for a whitened zero-mean series."""
+    """Return upward and downward CUSUM arrays for a whitened zero-mean series.
+
+    A NaN observation HOLDS the accumulators: up[t] = up[t-1] and
+    down[t] = down[t-1].  The state is never reset to zero and the NaN is
+    never filled or interpolated; the caller writes NaN score / flag 0 for
+    NaN days and lets the held state continue into the next day.
+    """
     n = whitened.size
     up = np.zeros(n, dtype=float)
     down = np.zeros(n, dtype=float)
     for t in range(n):
         if not np.isfinite(whitened[t]):
+            if t > 0:
+                up[t] = up[t - 1]
+                down[t] = down[t - 1]
             continue
         up[t] = max(0.0, up[t - 1] + whitened[t] - slack) if t > 0 else max(0.0, whitened[t] - slack)
         down[t] = min(0.0, down[t - 1] - whitened[t] - slack) if t > 0 else min(0.0, -whitened[t] - slack)

@@ -9,8 +9,7 @@ from scipy.stats import chi2
 from sensorguard.processing.detector_s.base import (
     Detector,
     get,
-    residual_columns,
-    variables,
+    monitored_variables,
 )
 
 
@@ -26,7 +25,7 @@ class MahalanobisDetector(Detector):
     name = "mahalanobis"
 
     def fit(self, train: pd.DataFrame, cfg: dict) -> dict:
-        variables = list(cfg["variables"])
+        variables = list(monitored_variables(cfg))
         columns = [cfg["residual_variables"][v] for v in variables]
         x = train[columns].to_numpy(dtype=float)
         min_days = int(cfg.get("mahalanobis", {}).get("train_min_complete_days", 50))
