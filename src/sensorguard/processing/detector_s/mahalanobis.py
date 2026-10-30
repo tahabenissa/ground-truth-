@@ -17,8 +17,9 @@ class MahalanobisDetector(Detector):
     """Distance of the daily residual vector across variables.
 
     Centre and per-variable scale are robust (median and MAD).  Covariance is
-    regularized on the train period only.  The threshold is the chi-square
-    quantile from config, not fitted on 2024.  A day with any NaN variable gets
+    regularized on the train period only.  The score is the squared distance
+    d2; the threshold is the chi-square quantile from config, not fitted on
+    2024.  A day with any NaN variable gets
     score NaN and flag 0 (observability gap, not an attack).
     """
 
@@ -71,10 +72,10 @@ class MahalanobisDetector(Detector):
         out["flag"] = 0
         good = np.isfinite(x).all(axis=1)
         if good.any():
-            diff = x[good] - params["center"]
-            delta = np.linalg.solve(params["cov"], diff.T).T * diff
-            d2 = np.maximum(delta.sum(axis=1), 0.0)
-            score = np.sqrt(d2)
-            out.loc[test.index[good], "score"] = score
-            out.loc[test.index[good], "flag"] = (score > params["threshold"]).astype(int)
+            # Same robust scaling as in fit, then the squared distance, which
+            # follows a chi-square law with p degrees of freedom on clean days.
+            z = (x[good] - params["center"]) / params["scale"]
+            d2 = np.maximum(np.sum(np.linalg.solve(params["cov"], z.T).T * z, axis=1), 0.0)
+            out.loc[test.index[good], "score"] = d2
+            out.loc[test.index[good], "flag"] = (d2 > params["threshold"]).astype(int)
         return out

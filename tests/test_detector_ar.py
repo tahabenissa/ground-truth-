@@ -80,10 +80,11 @@ def test_nan_gaps_do_not_create_fake_lag_pairs(monkeypatch):
 
 
 def _residual_frame(start, n, seed=0, nan_at=None):
-    """Build a DataFrame with the four monitored residual columns (no NaN by default).
+    """Build a DataFrame with the four monitored residual columns (no NaN by default),
+    plus the matching station-value columns the replay matcher reads.
 
-    Columns use the residual names from config/detector_s.yaml
-    (``residual_variables``), which is what the detectors read.
+    Columns use the names from config/detector_s.yaml (``residual_variables``
+    and ``replay.columns``).
     """
     rng = np.random.default_rng(seed)
     pairs = [
@@ -93,11 +94,14 @@ def _residual_frame(start, n, seed=0, nan_at=None):
         ("solar_mj_m2", "reference_solar_mj_m2"),
     ]
     cols = {}
-    for _v, c in pairs:
+    for v, c in pairs:
         x = rng.normal(0.0, 0.2, size=n).astype(float)
+        station = rng.normal(10.0, 3.0, size=n).astype(float)
         if nan_at is not None:
             x[np.asarray(nan_at, dtype=int)] = np.nan
+            station[np.asarray(nan_at, dtype=int)] = np.nan
         cols[c] = x
+        cols[f"station_{v}"] = station
     return pd.DataFrame(cols, index=pd.date_range(start, periods=n, freq="D"))
 
 
@@ -108,7 +112,18 @@ def test_cusum_holds_state_across_nan_day():
     assert up[2] == up[1]
     assert down[2] == down[1]
     assert up[3] == max(0.0, up[2] + 1.0 - 0.25)
-    assert down[3] == min(0.0, down[2] - 1.0 - 0.25)
+    assert down[3] == min(0.0, down[2] + 1.0 + 0.25)
+
+
+def test_cusum_down_side_catches_negative_shift_only():
+    """Zero-mean noise inside the slack never accumulates; a negative shift does, on the down side."""
+    w = np.full(30, 0.2)
+    up, down = cusum_up_down(w, slack=0.25)
+    assert up.max() == 0.0 and down.min() == 0.0
+    w[10:] = -1.0
+    up, down = cusum_up_down(w, slack=0.25)
+    assert up.max() == 0.0
+    assert down[-1] == pytest.approx(-0.75 * 20)
 
 
 def test_cusum_nan_day_score_nan_flag_zero():
@@ -144,6 +159,7 @@ def test_replay_block_uses_start_start_plus_block_days():
     det = ReplayDetector()
     params = det.fit(train, cfg)
     block_days = params["block_days"]
+    assert params["columns"] == [f"station_{v}" for v in ("temp_c", "rh_pct", "wind_ms", "solar_mj_m2")]
     blocks = det._blocks(test[params["columns"]], block_days)
     assert len(blocks) == 2
     assert blocks[0][0] == 0
@@ -217,17 +233,36 @@ def test_trend_catches_slow_drift():
 
 
 def test_replay_catches_copied_seven_day_block():
-    """A copied 7-day block is caught by the replay detector."""
+    """A copied 7-day block of station values is flagged, and only that block."""
     cfg = load_detector_config()
     train = _residual_frame("2021-01-01", 120, seed=15)
     test = _residual_frame("2024-01-01", 40, seed=16)
-    cols = [cfg["residual_variables"][v] for v in ("temp_c", "rh_pct", "wind_ms", "solar_mj_m2")]
-    test.iloc[7:14] = train.iloc[0:7][cols].to_numpy()
+    cols = ReplayDetector.columns(cfg)
+    test.iloc[10:17, [test.columns.get_loc(c) for c in cols]] = train.iloc[100:107][cols].to_numpy()
 
     det = ReplayDetector()
     params = det.fit(train, cfg)
     out = det.score(test, params, cfg)
-    assert out["flag"].iloc[7:14].sum() == 7, "copied block not flagged"
+    assert out["flag"].iloc[10:17].sum() == 7, "copied block not flagged"
+    assert out["flag"].sum() == 7, "days outside the copied block were flagged"
+
+
+def test_replay_catches_a_copy_of_the_previous_week_inside_test():
+    """The official replay: the 7 days before onset are sent again."""
+    cfg = load_detector_config()
+    train = _residual_frame("2021-01-01", 120, seed=27)
+    test = _residual_frame("2024-01-01", 60, seed=28)
+    cols = ReplayDetector.columns(cfg)
+    idx = [test.columns.get_loc(c) for c in cols]
+    test.iloc[33:40, idx] = test.iloc[26:33, idx].to_numpy()
+
+    det = ReplayDetector()
+    params = det.fit(train, cfg)
+    out = det.score(test, params, cfg)
+    assert out["flag"].iloc[33:40].all()
+    # the source week is flagged too (it is half of the matching pair); nothing else
+    assert set(np.flatnonzero(out["flag"].to_numpy())) <= set(range(26, 40))
+    assert det.per_variable(test, params, cfg)["all"]["lag_days"].iloc[39] == 7
 
 def test_mahalanobis_catches_single_day_spike():
     """A single-day spike on one variable is caught by Mahalanobis."""

@@ -13,7 +13,6 @@ matplotlib.use("Agg", force=True)
 
 __all__ = ["Detector", "load_detector_config"]
 
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -61,7 +60,13 @@ def load_detector_config(path: str | Path = DEFAULT_CONFIG_PATH) -> dict[str, An
 
 
 def get(cfg: dict[str, Any], key: str, default: Any = None) -> Any:
-    return cfg.get(key, default)
+    """Read a config value; a dotted key such as ``"mahalanobis.quantile"`` walks nested sections."""
+    node: Any = cfg
+    for part in key.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return default
+        node = node[part]
+    return node
 
 
 def variables(cfg: dict[str, Any]) -> list[str]:
@@ -142,11 +147,13 @@ def _finite_or_nan(value: float) -> float:
     return value if np.isfinite(value) else np.nan
 
 
-@dataclass
 class Detector:
-    """Base contract for every Statistical detector S test."""
+    """Base contract for every Statistical detector S test.
 
-    name: str = "detector"
+    ``name`` is a class attribute: each subclass sets its own.
+    """
+
+    name = "detector"
 
     def fit(self, train: pd.DataFrame, cfg: dict[str, Any]) -> Any:
         raise NotImplementedError(f"{self.name}.fit is not implemented")
