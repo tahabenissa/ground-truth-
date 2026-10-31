@@ -37,6 +37,8 @@ REASONS = {
     "maha_log": "unusual combination of variables against NASA POWER",
     "replay_log": "copy of an earlier week of the station's own values (replay)",
     "trend_ratio": "steady trend against NASA POWER",
+    "gap7": "week-long gap against NASA POWER",
+    "gap30": "month-long gap against NASA POWER",
     "m_flag": "learned detector M alarm",
     "m_recent": "repeated detector M alarms",
 }
@@ -44,6 +46,8 @@ REASONS = {
 
 def calibrated_reference(power: pd.DataFrame, calibration: dict[str, Any], config: dict[str, Any]) -> pd.DataFrame:
     """NASA POWER moved to the station's scale with the per-season offsets (inverse of the residual transform)."""
+    from sensorguard.processing.calibrate import witness
+    power = witness(power, calibration)
     labels = season_labels(power.index, config["season_definition"])
     out = pd.DataFrame(index=power.index)
     pc = config["log_ratio_pseudocount"]

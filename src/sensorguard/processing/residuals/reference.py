@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from sensorguard.processing.calibrate import season_labels, transformed_gap
+from sensorguard.processing.calibrate import season_labels, transformed_gap, witness
 
 
 def apply_reference_residuals(
@@ -24,6 +24,7 @@ def apply_reference_residuals(
     dry-versus-dry gap carries no information.  The fit already excludes those
     days so that they cannot dominate the fitted offset.
     """
+    power = witness(power, calibration)   # regression-modelled variables, e.g. humidity
     index = station.index.union(power.index).sort_values()
     result = pd.DataFrame(index=index)
     labels = season_labels(index, config["season_definition"])

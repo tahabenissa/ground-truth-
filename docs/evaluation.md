@@ -95,7 +95,7 @@ Detection rates come with a 95 % Wilson interval (`metrics.wilson`). It stays in
 
 ## 4. Limits to state in the report
 
-- **Detector M's thresholds were set on the clean 2024 data,** the same year it is evaluated on (99th percentile of clean 2024 scores, per site and season). Its model (LOF) was also chosen on the 2024 attacks. So M's false-alarm rate of about 1 % per day is guaranteed by construction, and its detection numbers are optimistic. Detector S sets every threshold on 2021–2023 only. The fair fix is to set M's thresholds on 2021–2023 too, for example by leaving one training year out.
+- **Detector M no longer sees 2024 (fixed).** A first version set M's thresholds on clean 2024 and chose its model on the 2024 attacks, so its numbers were inflated. Now the model type is chosen on attacks injected into 2023 (candidates fitted on 2021–2022), the thresholds are the 99th percentile of leave-one-year-out scores on 2021–2023, and the threshold granularity (global, per site, per site and season) is the one that keeps the false-alarm rate nearest 1 % on a held-out training year (global won). The final model is fitted on all of 2021–2023. Its honest numbers are lower: steps by value 32 %, drifts by value 33 %, replays 92 %, about 1.7 false alarms per station-year. Earlier tables in this file describe the first version.
 - **M's replay features look back exactly 7, 28 and 364 days,** the same offsets as the replay scenarios. A replay from another offset would be harder for M. Detector S's replay matcher searches every lag from 1 to 730 days.
 - **Only 3 sites and one test year,** so false alarms per station-year rest on 3 station-years.
 - **No held-out site yet.** All 3 sites are development sites. docs/05 asks for at least two sites the pipeline never saw.
@@ -171,7 +171,7 @@ The replay matcher catches all 36 replays on their first day, with no false alar
 ### 5.5 Statistical against learned (D4)
 
 - **M detects more attacks than S** in every step and drift cell: 81 % against 60 % for steps by value, 84 % against 71 % for drifts by value. The largest gain is on the small "12 % of std" attacks. M uses 30-day window features (means, sums, slopes over several residual families), which add evidence up in a different way.
-- **M's numbers are optimistic** (section 4). Its thresholds were set on clean 2024 and its model was chosen on the 2024 attacks. S's thresholds come from 2021–2023 only.
+- **These M numbers came from a version tuned on 2024** (section 4). The honest version, tuned on 2021–2023 only, is weaker than S: see section 4 and the report.
 - **S is the better replay detector** (100 % against 94 %). It searches every lag; M only looks 7, 28 and 364 days back.
 - **S explains itself.** Every alarm comes with a variable, a direction, an estimated onset and an attack type. M gives a score.
 - **Together** ("S or M"), they reach 83–95 % on steps and drifts by value or range, at the cost of about 7.7 false alarms per station-year. The trust score (next step) has to combine them better than a plain OR: it should require agreement or persistence before quarantining a station.

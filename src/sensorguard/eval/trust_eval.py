@@ -68,7 +68,7 @@ def collect_site(site: str, scenario_list, ecfg, prep_cfg, tcfg, progress=print)
     def score(series, reference):
         res = statistical.score(model, reference, series)
         m = _m_flags(series, power, site, res.daily.index) if with_m else None
-        return res, fusion.features(res.daily, res.params, m, days)
+        return res, fusion.features(res.daily, res.params, m, days, reference)
 
     vs = split["validation_start"]
     keep_from = pd.Timestamp(vs) - pd.Timedelta(days=60)   # residual history for the implicated-variable window

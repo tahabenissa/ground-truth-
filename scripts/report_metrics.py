@@ -153,6 +153,7 @@ VARIANTS = {
     "without Mahalanobis": [f for f in fusion.FEATURES if f != "maha_log"],
     "without replay matcher": [f for f in fusion.FEATURES if f != "replay_log"],
     "without trend": [f for f in fusion.FEATURES if f != "trend_ratio"],
+    "without rolling gaps": [f for f in fusion.FEATURES if not f.startswith("gap")],
 }
 
 

@@ -88,6 +88,86 @@ def transformed_gap(
     raise ValueError(f"Unknown residual transform: {transform}")
 
 
+# --- Sharper witness: predict a station variable from several POWER variables ---
+#
+# NASA POWER is a ~50 km grid cell.  Its humidity follows the station much less
+# closely (correlation 0.76-0.90) than its temperature (0.99), so a humidity
+# attack is small compared with the normal station/POWER disagreement.  For a
+# variable configured with ``reference_model: regression`` the witness is not
+# POWER's own value but a ridge regression of the station value on POWER's
+# humidity, temperature, dew point, rain, wind, solar and the season, fitted on
+# the clean training dates only.  The per-season offset and spread are then
+# fitted on top of it, exactly as for the other variables.
+
+def _dew_point(temp_c: pd.Series, rh_pct: pd.Series) -> pd.Series:
+    """Magnus formula, deg C."""
+    a, b = 17.62, 243.12
+    g = np.log(rh_pct.clip(1, 100) / 100.0) + a * temp_c / (b + temp_c)
+    return b * g / (a - g)
+
+
+def witness_features(power: pd.DataFrame) -> pd.DataFrame:
+    """Same-day POWER inputs of the witness regression (no station value is used)."""
+    doy = 2 * np.pi * power.index.dayofyear / 365.25
+    f = pd.DataFrame(index=power.index)
+    f["rh"] = power["rh_pct"]
+    f["t"] = power["temp_c"]
+    f["td"] = _dew_point(power["temp_c"], power["rh_pct"])
+    f["rain"] = np.log1p(power["precip_mm"].clip(lower=0))
+    f["wind"] = power["wind_ms"]
+    f["solar"] = power["solar_mj_m2"]
+    for k in (1, 2):
+        f[f"cos{k}"] = np.cos(k * doy)
+        f[f"sin{k}"] = np.sin(k * doy)
+    for col in ("rh", "t"):
+        f[f"{col}_cos1"] = f[col] * f["cos1"]
+        f[f"{col}_sin1"] = f[col] * f["sin1"]
+    return f
+
+
+def fit_witness_model(station: pd.Series, power: pd.DataFrame, alpha: float,
+                      minimum_days: int = 180) -> dict[str, Any] | None:
+    """Ridge regression on standardised features, kept as plain lists so it saves to JSON."""
+    x = witness_features(power)
+    ok = x.notna().all(axis=1) & station.notna()
+    if int(ok.sum()) < minimum_days:
+        return None
+    xv, yv = x[ok].to_numpy(float), station[ok].to_numpy(float)
+    mean, scale = xv.mean(axis=0), xv.std(axis=0)
+    scale[scale == 0] = 1.0
+    z = (xv - mean) / scale
+    coef = np.linalg.solve(z.T @ z + alpha * np.eye(z.shape[1]), z.T @ (yv - yv.mean()))
+    return {"features": list(x.columns), "mean": mean.tolist(), "scale": scale.tolist(),
+            "coef": coef.tolist(), "intercept": float(yv.mean()), "alpha": float(alpha),
+            "fit_days": int(ok.sum())}
+
+
+def predict_witness(model: dict[str, Any], power: pd.DataFrame) -> pd.Series:
+    x = witness_features(power)[model["features"]].to_numpy(float)
+    z = (x - np.asarray(model["mean"])) / np.asarray(model["scale"])
+    return pd.Series(z @ np.asarray(model["coef"]) + model["intercept"], index=power.index)
+
+
+def witness(power: pd.DataFrame, calibration: dict[str, Any]) -> pd.DataFrame:
+    """POWER with every regression-modelled variable replaced by its prediction.
+
+    A day where an input is missing keeps POWER's own value, so a gap in a minor
+    input never removes a residual.  Humidity is kept inside 0-100 %.
+    """
+    models = calibration.get("witness_models") or {}
+    if not any(models.values()):
+        return power
+    out = power.copy()
+    for variable, model in models.items():
+        if model is None or variable not in out:
+            continue
+        pred = predict_witness(model, power)
+        if variable == "rh_pct":
+            pred = pred.clip(0, 100)
+        out[variable] = pred.where(pred.notna(), power[variable])
+    return out
+
+
 def _mad_spread(values: pd.Series, floor: float, mad_scale: float) -> float:
     median = values.median()
     spread = (values - median).abs().median() * mad_scale
@@ -137,6 +217,17 @@ def fit_reference_calibration(
     fit_days: int | None = None,
 ) -> dict[str, Any]:
     """Fit robust per-season station/witness gaps using only the requested dates."""
+    window = power.loc[pd.Timestamp(fit_start) : pd.Timestamp(fit_end)]
+    if fit_days is not None:
+        window = window.iloc[:fit_days]
+    witness_models: dict[str, Any] = {}
+    for variable, settings in config["variables"].items():
+        if settings.get("reference_model") == "regression":
+            witness_models[variable] = fit_witness_model(
+                station[variable].reindex(window.index), window,
+                float(config.get("witness_ridge_alpha", 10.0)),
+            )
+    power = witness(power, {"witness_models": witness_models})
     pair = station.join(power, how="outer", lsuffix="_station", rsuffix="_power")
     train = pair.loc[pd.Timestamp(fit_start) : pd.Timestamp(fit_end)]
     if fit_days is not None:
@@ -148,6 +239,7 @@ def fit_reference_calibration(
         "fit_calendar_days": int(len(train)),
         "mode": "cold_start" if fit_days is not None else "full_train",
         "variables": {},
+        "witness_models": witness_models,
     }
     for variable, settings in config["variables"].items():
         station_values = train[f"{variable}_station"]

@@ -31,7 +31,7 @@ residuals ─► detector S, detector M ─► daily features ─► compromise 
 
 ## 1. Compromise probability (`fusion.py`)
 
-The detectors speak different units: a CUSUM sum, a squared distance, a copy distance, an LOF score. Each day they become seven features, all **causal** (that day and earlier only):
+The detectors speak different units: a CUSUM sum, a squared distance, a copy distance, an LOF score. Each day they become nine features, all **causal** (that day and earlier only):
 
 | Feature | Meaning |
 |---|---|
@@ -40,6 +40,7 @@ The detectors speak different units: a CUSUM sum, a squared distance, a copy dis
 | `maha_log` | log(1 + Mahalanobis d² / threshold): one unusual day |
 | `replay_log` | log(tolerance / copy distance): above 0 when today's week copies an earlier one |
 | `trend_ratio` | trend \|z\| / its threshold |
+| `gap7`, `gap30` | largest \|7-day\| and \|30-day\| mean standardized residual over temperature, humidity, wind and solar, divided by the same station's 95th percentile on its training years. A drift is invisible day by day but clear as a monthly average. Without the per-station scale, the feature quarantined 47 clean FAWN days, whose month-long gaps are naturally larger (95th percentile 1.68 σ against about 1.03 σ elsewhere). |
 | `m_flag`, `m_recent` | detector M alarm today, and in the last 30 days |
 
 A **logistic regression** maps them to the probability that the day is attacked. It is fitted by maximum likelihood on labelled runs (attacked days = 1, all other days = 0). Its coefficients are readable and are reported per fit.
