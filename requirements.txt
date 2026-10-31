@@ -25,3 +25,4 @@ python-dotenv==1.2.4   # scripts/check_cdse.py (Copernicus credentials from .env
 # tests and reports
 pytest==9.1.1
 tabulate==0.10.0       # Markdown tables in results/*/summary.md
+pypdf==6.21.2          # report PDF metadata (scripts/build_report.py; the PDF is printed by Microsoft Edge)

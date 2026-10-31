@@ -1,0 +1,580 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Ground Truth Under Attack, Track 2: signed, cross-checked and trust-scored weather stations</title><style>
+@page { size: A4; margin: 18mm 17mm 18mm 17mm;
+        @bottom-center { content: counter(page); font: 9pt 'Segoe UI', Arial, sans-serif; color: #52514e; } }
+@page :first { @bottom-center { content: none; } }
+body { font: 10pt/1.45 'Segoe UI', Arial, sans-serif; color: #0b0b0b; }
+h1 { font-size: 17pt; margin: 0 0 4mm; page-break-before: always; border-bottom: 2px solid #2a78d6; padding-bottom: 2mm; }
+h2 { font-size: 12.5pt; margin: 6mm 0 2mm; color: #1a4f8f; page-break-after: avoid; }
+h3 { font-size: 10.5pt; margin: 4mm 0 1.5mm; page-break-after: avoid; }
+p { margin: 1.5mm 0 2.5mm; text-align: justify; }
+ul, ol { margin: 1mm 0 2.5mm 5mm; padding-left: 4mm; } li { margin: 0.6mm 0; }
+table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 8.6pt; }
+tr { page-break-inside: avoid; } thead { display: table-header-group; }
+th { background: #eef3fa; text-align: left; padding: 1.4mm 1.8mm; border-bottom: 1.5px solid #9db9df; }
+td { padding: 1.1mm 1.8mm; border-bottom: 0.6px solid #e4e3df; vertical-align: top; }
+table.num td:not(:first-child), table.num th:not(:first-child) { text-align: right; }
+figure { margin: 3mm 0 4mm; page-break-inside: avoid; text-align: center; }
+figure img { max-width: 100%; }
+figcaption { font-size: 8.6pt; color: #52514e; margin-top: 1.5mm; text-align: left; }
+code, pre { font-family: Consolas, monospace; font-size: 8.4pt; }
+pre { background: #f6f6f4; border-left: 3px solid #9db9df; padding: 2mm 3mm; white-space: pre-wrap; page-break-inside: avoid; }
+.box { border: 1px solid #9db9df; background: #f3f7fc; padding: 2.5mm 3.5mm; margin: 2mm 0 4mm; page-break-inside: avoid; }
+.warn { border-color: #eda100; background: #fdf6e3; }
+.key { font-size: 15pt; font-weight: 700; color: #1a4f8f; }
+.kpis { display: flex; gap: 3mm; margin: 3mm 0 4mm; } .kpi { flex: 1; border: 1px solid #c9d8ee; padding: 2mm 3mm; background: #f7faff; }
+.kpi small { display: block; color: #52514e; font-size: 8pt; line-height: 1.3; }
+.title { page-break-after: always; padding-top: 40mm; }
+.title h1 { page-break-before: avoid; border: none; font-size: 24pt; line-height: 1.2; color: #1a4f8f; }
+.title .sub { font-size: 13pt; color: #52514e; margin-top: 4mm; }
+.title .meta { margin-top: 40mm; font-size: 10pt; color: #52514e; line-height: 1.7; }
+.toc { columns: 1; font-size: 10pt; line-height: 1.75; } .toc a { color: #0b0b0b; text-decoration: none; }
+.flow { display: flex; align-items: stretch; gap: 1.2mm; margin: 3mm 0; page-break-inside: avoid; flex-wrap: nowrap; }
+.flow .n { flex: 1; border: 1px solid #9db9df; background: #f3f7fc; border-radius: 1.5mm; padding: 1.6mm; font-size: 7.6pt; text-align: center; line-height: 1.25; }
+.flow .n b { display: block; font-size: 8pt; margin-bottom: 0.6mm; }
+.flow .a { align-self: center; color: #52514e; font-size: 10pt; }
+.z-un { background: #fdeeea !important; border-color: #eb6834 !important; }
+.z-tr { background: #e6f4ec !important; border-color: #1baf7a !important; }
+.z-co { background: #fdf6e3 !important; border-color: #eda100 !important; }
+.legend span { display: inline-block; padding: 0.4mm 2mm; margin-right: 2mm; font-size: 8pt; border: 1px solid; }
+.small { font-size: 8.6pt; color: #52514e; }
+</style></head><body>
+<div class="title">
+  <h1>Ground Truth Under Attack, Track 2: signed, cross-checked and trust-scored weather stations</h1>
+  <div class="sub">Phase 1 technical report · Track 2: False Data Injection, in-situ sensing segment</div>
+  <div class="sub">A prototype that proves where every weather-station reading came from, checks every station against
+  an independent witness, gives each station a calibrated compromise probability and a trust score, and responds in four
+  graded steps, so that a falsified reading does not silently drive an irrigation, drought or insurance decision.</div>
+  <div class="meta">Anonymous submission · 2 November 2026<br>
+  Code, data instructions and every number in this report: the accompanying repository
+  (one command per table, see section 8).</div>
+</div>
+
+<h1 id="summary">Executive summary</h1>
+<p><b>The problem.</b> Field weather stations are the ground truth of Earth observation: irrigation advice, drought
+monitoring, index-based crop insurance and the validation of satellite products all rest on them. A station stands alone
+in a field and is often hosted by the person who benefits from what it reports. The three attacks of the official
+standard test (a 12 % step bias, a gradual drift up to 15 %, a replay of seven samples) are designed to look like
+ordinary weather: a 12 % bias is about the size of the normal difference between a point station and a 50 km
+reference grid cell.</p>
+<p><b>The approach.</b> Three layers that fail in different places.
+(1) <b>Provenance</b>: each reading is signed on the station with its own Ed25519 key, carries a sequence number and
+the hash of the previous record, and is stored in a hash-chained ledger; this stops forgery, modification and replay on
+the link and rewriting in the pipeline. (2) <b>Disagreement with an independent witness</b>: every variable is compared
+with NASA POWER for the same place and day after a per-season calibration; a statistical detector (CUSUM, replay
+matcher, Mahalanobis, trend) and a learned one-class detector look for lasting or unusual disagreement, never for
+extreme values. (3) <b>Trust and response</b>: the detector outputs are fused into a calibrated compromise probability,
+which drives a station trust score and four graded responses: de-weighting, verification request, quarantine, alert.</p>
+<p><b>The evidence.</b> Three real stations in three climates, fitted on 2021–2023 and tested on 2024, with the attacker
+at the station signing the false values itself (the case the jury tests): <b>756 attacked runs</b> covering the three
+attacks on four variables, both signs, the three possible meanings of "12 %", and several onsets and drift lengths.</p>
+<div class="kpis">
+ <div class="kpi"><span class="key">100 %</span><small>of seven-day replays caught, on their first day, with 0 false alarms of the replay matcher</small></div>
+ <div class="kpi"><span class="key">83–85 %</span><small>of 12 % steps and 15 % drifts caught by detector S when "12 %" is read as relative to the variable's range (60–71 % relative to the value)</small></div>
+ <div class="kpi"><span class="key">4.3</span><small>false alarms per station-year for detector S, from a budget of 1 per year set on the training years</small></div>
+ <div class="kpi"><span class="key">−32 %</span><small>days with a wrong farm decision when the defence is on (7.1 % → 4.9 % of the decision window)</small></div>
+</div>
+<p>The compromise probability is <b>calibrated on stations the model never saw</b> (Brier 0.137
+against 0.162 without skill). Security costs 118 bytes per
+record, 70.6 µs to sign and 240.1 µs to verify on a laptop CPU.
+<b>The limit is physical and stated:</b> attacks smaller than about 0.7 standard deviations of the station-to-reference
+difference, which includes every "12 % of the standard deviation" case and most humidity and wind cases, hide in
+the natural disagreement between a point and a grid cell. Closing that gap needs a second independent witness
+(Sentinel-2, neighbouring stations), which is the Phase 2 plan.</p>
+<figure><img src="../docs/images/defence.png" style="width:92%"><figcaption>Figure 1. One attack followed through the whole defence: a drift to +15 % on solar radiation at the Kansas station from 1 May 2024 (shaded). (1) the disagreement with NASA POWER grows; (2) the CUSUM accumulates it and alarms; (3) the fused compromise probability rises; (4) trust falls through the de-weighting band into quarantine and recovers after the attack.</figcaption></figure>
+
+<h2 style="page-break-before: always">Where each deliverable is answered</h2>
+<table class=""><thead><tr><th>Deliverable</th><th>Points</th><th>Where</th></tr></thead><tbody><tr><td>D1 Threat model and segment analysis</td><td>15</td><td>Section 2</td></tr><tr><td>D2 Platform, architecture, trust anchor</td><td>15</td><td>Section 3</td></tr><tr><td>D3 Signal processing</td><td>15</td><td>Section 4</td></tr><tr><td>D4 AI or statistical detection</td><td>20</td><td>Section 5</td></tr><tr><td>D5 Adversarial validation and response</td><td>20</td><td>Section 6</td></tr><tr><td>D6 Documentation with the official reference datasets</td><td>5 + feasibility</td><td>Sections 7 and 8</td></tr><tr><td>Mandatory metrics: detection, false alarms, latency, memory, security overhead</td><td></td><td>Section 9 (summary table)</td></tr></tbody></table>
+
+<h2>Contents</h2>
+<div class="toc">
+<a href="#s1">1. Scenario: stations as ground truth</a><br>
+<a href="#s2">2. D1 Threat model and segment analysis</a><br>
+<a href="#s3">3. D2 Architecture and trust anchor</a><br>
+<a href="#s4">4. D3 Signal processing</a><br>
+<a href="#s5">5. D4 Statistical and learned detection</a><br>
+<a href="#s6">6. D5 Adversarial validation and response</a><br>
+<a href="#s7">7. D6 Datasets</a><br>
+<a href="#s8">8. Reproduction, tools and run time</a><br>
+<a href="#s9">9. Mandatory metrics</a><br>
+<a href="#s10">10. Limitations and Phase 2 plan</a><br>
+<a href="#refs">References</a> · <a href="#appA">Appendix A: parameters</a>
+</div>
+
+
+<h1 id="s1">1. Scenario: stations as ground truth</h1>
+<p>The track asks one question: <i>is this sensor stream consistent with its context?</i> Our sensor stream is a network
+of agricultural weather stations reporting daily temperature, relative humidity, wind speed, rainfall and solar
+radiation to a service that turns them into irrigation advice, drought indicators and index-insurance triggers.</p>
+<p><b>Why it matters.</b> Every one of those decisions is a threshold on a water balance: how much rain fell against how
+much water the crop could lose. An index-insurance contract pays when the 30-day balance falls below a trigger.
+Raising the recorded temperature or solar radiation by 12 % raises the computed evapotranspiration and makes the field
+look drier; replaying a dry week over a wet one hides the rain. The analyst never sees a forged document: they see a
+genuine, correctly signed series that happens to be false. This is the silent failure the challenge describes.</p>
+<p><b>Data.</b> Every measurement in the prototype comes from an authentic public dataset, and attacks are injected into
+real records, so the ground-truth labels are exact to the day.</p>
+<table class=""><thead><tr><th>Source</th><th>Place</th><th>Climate</th><th>Resolution</th><th>Lat, lon</th></tr></thead><tbody><tr><td>AZMET (University of Arizona network), station az09</td><td>Arizona, USA</td><td>semi-arid</td><td>daily</td><td>32.480, −109.930</td></tr><tr><td>FAWN (Florida Automated Weather Network), Okahumpka</td><td>Florida, USA</td><td>humid subtropical</td><td>15 minutes, aggregated to daily</td><td>28.682, −81.886</td></tr><tr><td>Kansas Mesonet, Manhattan</td><td>Kansas, USA</td><td>continental</td><td>daily</td><td>39.209, −96.592</td></tr><tr><td>NASA POWER Daily API (official reference dataset), community AG</td><td>the three points above</td><td>reanalysis + satellite, about 0.5° grid</td><td>daily</td><td>same coordinates</td></tr></tbody></table>
+<p>All five variables are used at all three sites from 1 January 2021 to 31 December 2024. The years 2021–2023 are the
+<b>training</b> period (calibration, thresholds, models: clean data only) and 2024 is the <b>test</b> period on which every
+reported number is measured. Copernicus Sentinel-2 L2A, the second official dataset, is part of the design (section 3)
+but its indicators are not yet computed: this is stated as a limitation and is the first Phase 2 item.</p>
+<p>The organizers have not said what "12 %" is relative to. Every attack is therefore run with three readings, and every
+result table reports them separately: 12 % <b>of the value</b> (x → 1.12 x), <b>of the variable's range</b>
+(x → x + 0.12 × the 1st-to-99th percentile span), and <b>of its standard deviation</b> (x → x + 0.12 σ). Range and
+standard deviation are measured on the days before the attack, so the attacker's own values do not change its size.</p>
+
+
+<h1 id="s2">2. D1 Threat model and segment analysis</h1>
+<h2>2.1 Segment and trust boundaries</h2>
+<p>A network of weather stations on agricultural land, reporting daily to a service that produces decisions. The chain,
+its trust zones and the three attacker positions:</p>
+<div class="flow">
+ <div class="n z-tr"><b>Weather at the site</b>ground truth</div><div class="a">→</div>
+ <div class="n z-co"><b>Sensors</b>conditionally trusted<br>unattended for months<br><i>P1a</i></div><div class="a">→</div>
+ <div class="n z-co"><b>Logger + firmware</b>conditionally trusted<br><i>P1b</i> · signs here</div><div class="a">→</div>
+ <div class="n z-un"><b>Telemetry, gateway, cloud</b>untrusted, third party<br><i>P2</i></div><div class="a">→</div>
+ <div class="n z-un"><b>Ingest + database</b>untrusted<br><i>P3</i></div><div class="a">→</div>
+ <div class="n z-tr"><b>Detection + decision</b>trusted (what we build)</div><div class="a">→</div>
+ <div class="n"><b>Analyst</b>irrigation, drought, insurance</div>
+</div>
+<div class="flow"><div class="n z-tr" style="flex:0.6"><b>NASA POWER · Sentinel-2</b>trusted as witnesses, with known error; out of a ground attacker's reach</div></div>
+<p class="legend small"><span class="z-tr">trusted</span><span class="z-co">conditionally trusted</span><span class="z-un">untrusted</span></p>
+<h2>2.2 Why in-situ sensors are exposed</h2>
+<ul>
+<li><b>Unattended and reachable:</b> a station stands alone in a field; a person and a few minutes are enough.</li>
+<li><b>The person with access may be the person who benefits:</b> an index-insurance policy pays when the station records too
+little rain or too much heat, and the holder of the land often hosts the station.</li>
+<li><b>Constrained and cheap:</b> low-cost hardware, little power, small messages; security is the first thing left out.</li>
+<li><b>Sparse:</b> few stations cover a large area, so one falsified station can move a decision.</li>
+<li><b>Trusted by default:</b> in-situ data is what satellite products are validated against, rarely itself questioned.</li>
+<li><b>Faults look the same:</b> humidity sensors drift, radiation sensors get dirty, gauges clog. A slow drift is both the
+most common fault and one of the official attacks.</li>
+</ul>
+<h2>2.3 Assets and required properties</h2>
+<table class=""><thead><tr><th>Asset</th><th>Property</th><th>Failure means</th></tr></thead><tbody><tr><td>A measurement</td><td>integrity, <b>truthfulness</b></td><td>the indicator and the decision built on it are wrong</td></tr><tr><td>Measurement origin and position</td><td>authenticity, provenance</td><td>a reading claims a station or place it did not come from</td></tr><tr><td>Measurement time and order</td><td>freshness</td><td>last week's weather presented as this week's</td></tr><tr><td>Measurement stream</td><td>availability, detectable absence</td><td>an event goes unrecorded and nobody notices</td></tr><tr><td>Reference and context data</td><td>integrity, traceable origin</td><td>the witnesses themselves cannot be audited</td></tr><tr><td>Processing history</td><td>auditability</td><td>a decision cannot be traced back to its readings</td></tr><tr><td>Station private keys</td><td>confidentiality</td><td>the attacker signs as the station</td></tr><tr><td>Registry, replay state, ledger</td><td>integrity</td><td>verification can be subverted</td></tr><tr><td>Calibration, baselines, models</td><td>integrity</td><td>the attacker teaches the detector that false is normal</td></tr></tbody></table>
+<div class="box"><b>Integrity is not truthfulness.</b> Integrity means the reading was not changed after the station
+produced it; cryptography delivers that. Truthfulness means the reading reflects the weather; only cross-checking
+against independent evidence delivers that. Track 2 lives in the gap between the two, and the design has one layer for
+each.</div>
+<h2>2.4 Attacker profiles</h2>
+<table class=""><thead><tr><th>Position</th><th>Capability</th><th>What signatures do</th><th>Cost</th></tr></thead><tbody><tr><td><b>P1a</b> at the sensor</td><td>deceives the physical measurement: shades the radiation sensor, waters or covers the gauge, warms a probe, moves the station</td><td>nothing: the station honestly signs what it measured</td><td>very low</td></tr><tr><td><b>P1b</b> in the logger or firmware</td><td>changes values before they are signed (a calibration factor is enough for a 12 % bias); may extract the key</td><td>nothing: false data carries a valid signature</td><td>medium</td></tr><tr><td><b>P2</b> on the link, gateway or platform</td><td>reads, injects, modifies, replays, delays and drops messages</td><td><b>stop</b> forgery, modification and replay; dropping is detected, not prevented</td><td>low to medium</td></tr><tr><td><b>P3</b> in ingest, database, processing</td><td>rewrites stored or forwarded values, deletes records</td><td><b>stop</b> it, if verification is end to end and the ledger is checked</td><td>medium (intrusion or insider)</td></tr></tbody></table>
+<p><b>Knowledge levels</b> used in the evaluation: <i>black box</i> (knows what the station measures, not the defence),
+<i>grey box</i> (knows the design, not the thresholds) and <i>white box</i> (knows thresholds and models and reads the same
+public NASA POWER data). <b>Assumed out of reach:</b> the offline root key; breaking Ed25519 or SHA-256; falsifying NASA
+POWER or Sentinel-2 at their source.</p>
+<h2>2.5 Taxonomy of injection attacks</h2>
+<table class=""><thead><tr><th>ID</th><th>Attack</th><th>Position</th><th>What happens</th><th>Impact</th><th>Status in this report</th></tr></thead><tbody><tr><td><b>F1</b></td><td><b>Step bias</b> (official: 12 %)</td><td>P1, P2, P3</td><td>from one day on every value raised or lowered by a fixed proportion</td><td>an indicator crosses (or fails to cross) a threshold</td><td><b>evaluated</b> (288 runs)</td></tr><tr><td><b>F2</b></td><td><b>Gradual drift</b> (official: up to 15 %)</td><td>P1, P2, P3</td><td>the offset grows slowly to its final size</td><td>as F1, built to pass for sensor ageing</td><td><b>evaluated</b> (432 runs) + E1</td></tr><tr><td><b>F3</b></td><td><b>Replay</b> (official: seven samples)</td><td>P1b, P2, P3</td><td>a recorded stretch of genuine past data is played back</td><td>a rain event or a hot spell is hidden behind realistic data</td><td><b>evaluated</b> (36 runs) + E5</td></tr><tr><td>F4</td><td>Freeze</td><td>P1, P2</td><td>the last value is repeated</td><td>station alive but reporting nothing new</td><td>covered by the replay matcher (lag 1); not separately evaluated</td></tr><tr><td>F5</td><td>Event masking or fabrication</td><td>P1b, P2, P3</td><td>a rainy week erased, a heatwave inserted</td><td>a payout triggered or avoided</td><td>Phase 2</td></tr><tr><td>F6</td><td>Noise or spike injection</td><td>P1, P2</td><td>random noise or outliers added</td><td>degrades quality control, provokes alarms</td><td>Phase 2</td></tr><tr><td>F7</td><td>Suppression</td><td>P1, P2, P3</td><td>readings dropped</td><td>a gap exactly when it matters</td><td>layer 1 chain gap and cadence watchdog (unit tests)</td></tr><tr><td>F8</td><td>Delay or date shift</td><td>P2, P3</td><td>readings late or re-dated</td><td>the picture lags reality</td><td>layer 1 timing check (unit tests)</td></tr><tr><td>F9</td><td>Coordinated injection</td><td>several variables or stations</td><td>consistent false values</td><td>defeats checks between variables</td><td>replay at P1 copies all variables; otherwise Phase 2</td></tr><tr><td>F10</td><td>Provenance stripping</td><td>P2, P3</td><td>signature removed to look like a legacy record</td><td>verification silently skipped</td><td>prevented: unsigned records are never accepted</td></tr><tr><td>F11</td><td>Station key compromise</td><td>P1b</td><td>attacker signs anything as the station</td><td>forgeries pass layer 1</td><td>equivalent to P1: detection results apply unchanged</td></tr></tbody></table>
+<p><b>STRIDE view.</b> Spoofing: F5, F11. Tampering: F1–F6, F9, F10. Repudiation: addressed by per-station signatures and
+the ledger. Information disclosure: out of scope. Denial of service: F7, F8. Elevation of privilege: F11.</p>
+<h2>2.6 Evasion strategies</h2>
+<table class=""><thead><tr><th>ID</th><th>Target</th><th>Strategy</th><th>Status</th></tr></thead><tbody><tr><td>E1</td><td>change detection</td><td>slower, smaller drift: stretch the ramp over months</td><td><b>evaluated</b>, section 6.6</td></tr><tr><td>E2</td><td>quality control</td><td>stay inside range and rate-of-change limits</td><td>the official attacks already do; detection never relies on limits</td></tr><tr><td>E3</td><td>physical consistency</td><td>change temperature, humidity and radiation together</td><td>Phase 2 (no physical-consistency residual yet)</td></tr><tr><td>E4</td><td>reference comparison</td><td>analogue replay: replay the past week that best matches the current NASA POWER week</td><td>Phase 2</td></tr><tr><td>E5</td><td>replay detection</td><td>perturbed replay: add noise so the copy is not exact</td><td><b>evaluated</b>, section 6.6</td></tr><tr><td>E6</td><td>reference context</td><td>hide in the reference's error: attack rain, wind, humidity, keep inside the normal spread</td><td><b>measured</b> as the stealth budget, section 6.6</td></tr><tr><td>E7</td><td>calibration</td><td>baseline poisoning: be present while the system learns what normal is</td><td>stated limit of file mode (section 10)</td></tr><tr><td>E8</td><td>operators</td><td>fault mimicry, alarm fatigue</td><td>false-alarm budget and graded responses limit fatigue; not evaluated</td></tr><tr><td>E9</td><td>everything</td><td>white-box optimisation: largest change under every threshold</td><td>approximated by the step-size sweep (stealth budget), section 6.6</td></tr></tbody></table>
+<h2>2.7 Attack-to-control mapping</h2>
+<table class=""><thead><tr><th>Attack</th><th>Layer 1 provenance</th><th>Layers 2–3 detection against the witness</th><th>Outcome</th></tr></thead><tbody><tr><td>F1 step bias</td><td>prevents at P2, P3</td><td>CUSUM against the reference; Mahalanobis for large steps</td><td>prevented in transit; <b>detected</b> at the station within days when above the natural spread</td></tr><tr><td>F2 gradual drift</td><td>prevents at P2, P3</td><td>CUSUM once the accumulated offset exceeds the spread; trend (reported)</td><td>detected late, bounded</td></tr><tr><td>F3 replay</td><td><b>prevents</b> at P2, P3 (sequence, chain)</td><td>replay matcher (exact copy of the station's own past); CUSUM and Mahalanobis (the copy no longer follows the reference)</td><td>prevented in transit; <b>detected on day 1</b> at the station</td></tr><tr><td>F4 freeze</td><td>—</td><td>replay matcher at lag 1</td><td>detected</td></tr><tr><td>F7 suppression</td><td><b>detects</b> (chain gap, cadence watchdog)</td><td>—</td><td>detected, not prevented</td></tr><tr><td>F8 delay</td><td><b>detects</b> (date against arrival, sequence)</td><td>—</td><td>detected</td></tr><tr><td>F10 stripping</td><td><b>prevents</b></td><td>—</td><td>prevented</td></tr><tr><td>F11 key compromise</td><td>defeated, limited by revocation</td><td>applies unchanged</td><td>detected by content</td></tr></tbody></table>
+<p>Signatures alone close the telemetry and the pipeline completely and do nothing at the station. Detection against
+the witness catches a lying station however the lie was made, but only as sharply as the reference represents that
+variable at that place. The layers fail in different places, which is the argument for having both.</p>
+<h2>2.8 Residual risk, stated honestly</h2>
+<ul>
+<li><b>A bias smaller than the reference's own error is undetectable.</b> The defence bounds how far an attacker can move
+the picture; it does not make the bound zero. Section 6.6 measures the bound per variable.</li>
+<li><b>Some variables are weakly protected:</b> daily rain and wind at a point are poorly represented by a grid cell.</li>
+<li><b>Attacks and faults look alike:</b> the system detects that a stream is wrong, not why; the response is the same.</li>
+<li><b>Availability cannot be guaranteed:</b> suppression is detected and compensated, not prevented.</li>
+<li><b>The reference is not perfectly independent:</b> a reanalysis may assimilate public observations; checked per variable in Phase 2.</li>
+<li><b>Out of scope:</b> attacks on satellites, on NASA POWER or Copernicus themselves; confidentiality; denial of service against the trust service; the correctness of the downstream agronomic or insurance model.</li>
+</ul>
+<h2>2.9 Evidence the threat is real</h2>
+<ul>
+<li>Coordinated false data can pass residual-based checks in state estimation [1]: the reason detection here relies on an
+independent witness, not on the sensor's own consistency.</li>
+<li>Replay of recorded normal sensor readings to operators while a process was driven out of bounds (the Stuxnet case) [2]: the official replay attack.</li>
+<li>Physical signal injection into sensors with sound or electromagnetic interference [3, 4]: the P1a attacker.</li>
+<li>Quality control of automatic weather stations is a recognised operational problem with standard tests [5], and the FAO-56 method behind
+the decision indicator [6] is sensitive to exactly the variables attacked here.</li>
+</ul>
+
+
+<h1 id="s3">3. D2 Architecture and trust anchor</h1>
+<h2>3.1 Design principles</h2>
+<ol>
+<li><b>Sign at the source, verify at the service.</b> The station key never leaves the station; every record is checked
+before any analysis.</li>
+<li><b>Detect disagreement, not extremes.</b> Genuine extreme weather moves the station and its witnesses together;
+an injection moves only the station.</li>
+<li><b>Accumulate evidence over days.</b> A 12 % bias hides in any single day; a disagreement that never averages out does not.</li>
+<li><b>Thresholds from a false-alarm budget,</b> set on clean training years only, so the cost on honest stations is fixed before any attack is seen.</li>
+<li><b>Trust is a score, not a switch,</b> and every action carries a reason an operator can check.</li>
+<li><b>Nothing depends on a particular station:</b> the input is a series plus coordinates (the final test site is hidden).</li>
+</ol>
+<h2>3.2 Block diagram</h2>
+<div class="flow">
+ <div class="n"><b>Station</b>sensors, logger<br>Ed25519 key in a secure element</div><div class="a">→</div>
+ <div class="n"><b>Signed record</b>seq, time, prev-hash, payload, signature</div><div class="a">→</div>
+ <div class="n z-tr"><b>L1 verify</b>certificate, signature, sequence, time, chain<br>→ ledger</div><div class="a">→</div>
+ <div class="n"><b>Preparation</b>clean, align, calibrate against NASA POWER<br>→ residuals</div><div class="a">→</div>
+ <div class="n"><b>L2–L3 detection</b>detector S (CUSUM, replay, Mahalanobis, trend) + detector M (LOF)</div><div class="a">→</div>
+ <div class="n"><b>Fusion</b>compromise probability → trust score</div><div class="a">→</div>
+ <div class="n z-co"><b>Response</b>de-weight, verify, quarantine, alert</div><div class="a">→</div>
+ <div class="n"><b>Product</b>30-day water balance, decision + provenance</div>
+</div>
+<h2>3.3 One reading becoming a decision</h2>
+<table class=""><thead><tr><th>Step</th><th>Where</th><th>What happens</th></tr></thead><tbody><tr><td>1</td><td>Station</td><td>measures the day; builds a record (sensor id, key id, seq = n, t_obs, prev_hash = SHA-256 of record n−1, payload); signs it with its Ed25519 key</td></tr><tr><td>2</td><td>Link</td><td>carries 139 bytes (5 variables); an attacker here has no key</td></tr><tr><td>3</td><td>Service, L1</td><td>parses; checks the certificate (enrolled, not revoked, valid at t_obs, position bound); verifies the signature; checks seq > last seq, t_obs against arrival time and cadence, prev_hash against the last accepted hash; appends to the hash-chained ledger</td></tr><tr><td>4</td><td>Preparation</td><td>joins the day with NASA POWER for the enrolled position; applies the frozen per-season calibration; computes the standardized residual per variable</td></tr><tr><td>5</td><td>Detection</td><td>updates the CUSUM sums, the replay window distances, the Mahalanobis distance, the trend statistic, detector M's window features</td></tr><tr><td>6</td><td>Fusion and trust</td><td>fuses the day's evidence into a compromise probability p; updates the trust score; maps it to a band</td></tr><tr><td>7</td><td>Response</td><td>trusted: full weight. De-weighted: implicated variables blended toward the calibrated reference; verification request if trust is still falling. Quarantined: implicated variables replaced; alert with reason and estimated onset</td></tr><tr><td>8</td><td>Product</td><td>computes ET0 and the 30-day water balance from the series after the response; issues the decision level, TRUSTED or DEGRADED, with its provenance record</td></tr></tbody></table>
+<h2>3.4 Trust anchor</h2>
+<ul>
+<li><b>Root of trust:</b> an offline Ed25519 root key held by the network operator. It only signs certificates.</li>
+<li><b>Station identity:</b> one key pair per station, generated on the device. The private key never leaves it. In the
+prototype it sits behind a <code>SecureElement</code> interface that exposes only <code>sign()</code> and
+<code>public_key()</code>, which is exactly what a hardware secure element would implement.</li>
+<li><b>Enrolment binds the position.</b> The root signs a certificate binding the station's public key to its identifier,
+<b>its position</b> and a validity window. The reference and the satellite context are looked up by position, so a
+station that could claim another place would be checked against the wrong witnesses.</li>
+<li><b>Rotation:</b> every record carries a 2-byte <code>key_id</code>; a new certificate with a new key id replaces the old one at a date.</li>
+<li><b>Revocation:</b> a station judged compromised stays in the registry (its past remains on record) but its later records are rejected.</li>
+<li><b>One key per station:</b> compromising one station does not let the attacker speak for any other, and every false reading is attributable to one device.</li>
+</ul>
+<h2>3.5 Record format and measured overhead</h2>
+<table class=""><thead><tr><th>Field</th><th>Size</th><th>Purpose</th></tr></thead><tbody><tr><td>version</td><td>1 B</td><td>format evolution</td></tr><tr><td>type</td><td>1 B</td><td>reading, status, heartbeat</td></tr><tr><td>sensor_id</td><td>4 B</td><td>which station</td></tr><tr><td>key_id</td><td>2 B</td><td>which station key (rotation)</td></tr><tr><td>seq</td><td>4 B</td><td>strictly increasing: ordering and replay protection</td></tr><tr><td>t_obs</td><td>8 B</td><td>observation date at the station</td></tr><tr><td>prev_hash</td><td>32 B</td><td>SHA-256 of the previous record: detects gaps, reordering, history rewriting</td></tr><tr><td>payload_len</td><td>2 B</td><td></td></tr><tr><td>payload</td><td>variable</td><td>the day's values, fixed point (value × 1000, 32-bit), plus a status byte</td></tr><tr><td>signature</td><td>64 B</td><td>Ed25519 over every field above</td></tr></tbody></table>
+<p>The fixed part is <b>118 bytes</b> (measured, and checked by a unit test). With five variables the
+payload is 21 bytes and the whole record 139 bytes. At one record per station per day this is negligible on a
+cellular link; on low-power radio limited to a few tens of bytes, a compact mode (truncated chain hash, one signature per
+batch of days) is the documented option.</p>
+<h2>3.6 Verification algorithm and anti-replay state</h2>
+<pre>1. Parse the record.                                  malformed            -> REJECT malformed
+2. sensor_id unknown, revoked, or certificate not
+   valid at t_obs (or key_id mismatch)                                     -> REJECT unknown_station
+3. Ed25519 signature over the signed region invalid                        -> REJECT forged
+4. seq &lt;= last accepted seq for this station                              -> REJECT replay
+5. t_obs later than arrival + 1 h                                          -> REJECT stale
+   arrival - t_obs &gt; cadence + margin (1 day + 1 day)                      -> FLAG   delayed
+6. prev_hash != hash of the last accepted record                           -> ACCEPT, raise GAP
+7. persist last_seq, last_hash, last_arrival; pass the reading on          -> ACCEPT</pre>
+<p>Per-station persistent state is two values (<code>last_seq</code>, <code>last_hash</code>) plus the last arrival time for
+the <b>cadence watchdog</b>: a station with no valid record within the expected interval plus a margin is reported
+<i>silent</i>, which removes its weight and lowers product confidence; silence is never read as an uneventful day.</p>
+<p><b>Tamper-evident ledger.</b> Accepted records are appended to a hash chain: entry <i>i</i> stores
+SHA-256(entry <i>i−1</i> hash ‖ <i>i</i> ‖ record). Rewriting any stored record changes its hash and breaks every later link,
+which is how an attacker inside the pipeline (P3) is caught.</p>
+<p><b>Provenance through to the product.</b> Each product carries a provenance record: the inputs used (sensor id, sequence
+range, chain hash, weight), the inputs excluded (sensor id, reason, estimated onset), the NASA POWER request (parameters,
+point, dates, SHA-256 of the cached response), the processing steps and parameters, and the confidence (TRUSTED or
+DEGRADED with the reason).</p>
+<h2>3.7 Layer 1 measured: the same attacks at the three positions</h2>
+<p>Every day of 2021–2024 at the FAWN station is signed with a real Ed25519 key, sent through the attacker, verified by the
+real verifier and stored in the real ledger:</p>
+<table class="num"><thead><tr><th>Attack</th><th>Position</th><th>Attacked days</th><th>Rejected by layer 1</th><th>Reason</th><th>Ledger intact</th><th>Ledger broken at</th><th>Attacked days reaching detection</th></tr></thead><tbody><tr><td>step 12 % temp</td><td>P1</td><td>60</td><td>0</td><td></td><td>True</td><td></td><td>60</td></tr><tr><td>step 12 % temp</td><td>P2</td><td>60</td><td>60</td><td>forged</td><td>True</td><td></td><td>0</td></tr><tr><td>step 12 % temp</td><td>P3</td><td>60</td><td>0</td><td></td><td>False</td><td>2024-04-15</td><td>60</td></tr><tr><td>replay 7 days</td><td>P1</td><td>7</td><td>0</td><td></td><td>True</td><td></td><td>7</td></tr><tr><td>replay 7 days</td><td>P2</td><td>7</td><td>7</td><td>replay</td><td>True</td><td></td><td>0</td></tr><tr><td>replay 7 days</td><td>P3</td><td>7</td><td>0</td><td></td><td>False</td><td>2024-04-15</td><td>7</td></tr></tbody></table>
+<p>On the link (P2) every tampered record fails its signature and every replayed record fails the sequence check, so
+<b>no attacked value reaches detection</b>. In the pipeline (P3) the rewritten values do reach the store, but the ledger
+breaks at the first rewritten day and identifies it. At the station (P1) layer 1 accepts everything: that case belongs to
+detection, and it is the case evaluated in sections 5 and 6.</p>
+<h2>3.8 Cost, measured</h2>
+<table class=""><thead><tr><th>Quantity</th><th>Value</th><th>Unit</th></tr></thead><tbody><tr><td>record size, fixed part (header + signature)</td><td>118</td><td>bytes</td></tr><tr><td>record payload, 5 variables</td><td>21</td><td>bytes</td></tr><tr><td>record size, total</td><td>139</td><td>bytes</td></tr><tr><td>overhead relative to the payload</td><td>5.62</td><td>x</td></tr><tr><td>sign one record (station side)</td><td>70.6</td><td>µs</td></tr><tr><td>verify one record (signature, certificate, sequence, chain)</td><td>240.1</td><td>µs</td></tr><tr><td>append one record to the hash-chained ledger</td><td>2.1</td><td>µs</td></tr><tr><td>whole defence on one station, 4 years of daily data</td><td>24.86</td><td>s</td></tr><tr><td>whole defence per daily reading</td><td>17.01</td><td>ms</td></tr><tr><td>peak Python memory of that run</td><td>29.5</td><td>MiB</td></tr><tr><td>detector S fitted state per station (thresholds, AR, covariance)</td><td>1444</td><td>bytes</td></tr><tr><td>replay-matcher history per station (730 days x 4 variables)</td><td>23521</td><td>bytes</td></tr><tr><td>detector M saved model (3 sites)</td><td>4.18</td><td>MiB</td></tr><tr><td>fusion model and trust bands</td><td>2089</td><td>bytes</td></tr></tbody></table>
+<p class="small">Measured on 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz, 19.7 GB RAM, Windows 11 (10.0.26200), Python 3.12.10.
+Software only, standard primitives (Ed25519, SHA-256), no hardware dependency.</p>
+
+
+<h1 id="s4">4. D3 Signal processing</h1>
+<h2>4.1 Pre-processing and quality control</h2>
+<p>Every source is converted to one schema: one row per calendar day, columns <code>temp_c, rh_pct, wind_ms,
+precip_mm, solar_mj_m2</code>, missing as NaN (never 0, never −999). The cleaning rules are the same for every source:</p>
+<ul>
+<li><b>Full daily calendar.</b> A missing day stays missing: nothing is interpolated or filled.</li>
+<li><b>Fill codes and impossible values become missing,</b> and every removal is counted: temperature −40 to 50 °C,
+humidity 1–100 %, wind 0–40 m/s, rain 0–300 mm/day, solar 0–40 MJ/m²/day.</li>
+<li><b>Sub-daily to daily:</b> FAWN's 15-minute data is averaged (temperature, humidity, wind, solar) or summed (rain) per
+day; a day needs at least 80 % of its readings, variable by variable. Units are converted (mph → m/s, inch → mm,
+W/m² × 0.0864 → MJ/m²/day).</li>
+<li><b>Each NASA POWER file must sit at the coordinates of a known site;</b> responses are cached with SHA-256 manifests.</li>
+</ul>
+<h2>4.2 Spatial and temporal mismatch: per-season calibration against the reference</h2>
+<p>A station measures a point; NASA POWER describes a grid cell of about 50 km. Their difference has a systematic part
+(altitude, exposure, local climate) and a random part. The calibration learns the systematic part on the training years,
+<b>per variable and per season</b> (DJF, MAM, JJA, SON), robustly:</p>
+<pre>gap_t      = station_t − power_t                                  temperature, humidity, solar
+gap_t      = log((station_t + 0.1) / (power_t + 0.1))             wind, rain (multiplicative errors)
+offset_s   = median(gap over the training days of season s)
+spread_s   = 1.4826 × median(|gap − offset_s|)                     (MAD, floor 0.01 or 0.001)
+residual_t = (gap_t − offset_s(t)) / spread_s(t)                   standardized residual, in σ</pre>
+<p>Rain has a special rule: a day when both the station and POWER are dry (≤ 0.1 mm) gives no information, so its residual
+is missing rather than zero (40–70 % of days depending on the site). The "calibrated reference" used for substitution
+in quarantine is the inverse: POWER + offset (or the inverse log ratio). Day alignment: both sources are daily totals
+or means on the local calendar day; the FAWN aggregation day is a stated point to verify.</p>
+<p><b>Temporal modelling.</b> A second family of residuals compares each station with its own expected value given the
+season (harmonic regression, order 2) and its recent history (AR(1)), fitted on the training years. These temporal
+residuals are computed and validated; the detectors use the reference residuals, because only an independent witness
+separates a lie from real weather.</p>
+<h2>4.3 Validation gate: residuals on clean data, across climates and in extreme weather</h2>
+<figure><img src="figures/residual_climates.png" style="width:100%"><figcaption>Figure 2. Standardized reference residuals on the clean test year (2024), which the calibration never saw. Boxes: interquartile range; whiskers: 1.5 IQR. Centred near zero and of comparable width at the three sites and for every variable.</figcaption></figure>
+<p>The preparation stage checks each site, variable and season on 2024 for centring (|median| ≤ 0.25 σ), width relative to
+training, extreme-weather inflation and autocorrelation. Counts of PASS / WARN / FAIL over all checks:</p>
+<table class="num"><thead><tr><th>Site</th><th>PASS</th><th>WARN</th><th>FAIL</th></tr></thead><tbody><tr><td>azmet</td><td>41</td><td>20</td><td>4</td></tr><tr><td>fawn</td><td>32</td><td>13</td><td>20</td></tr><tr><td>kansas</td><td>44</td><td>16</td><td>5</td></tr></tbody></table>
+<p>The remaining FAILs are level shifts (the mean of a season sits off zero) and autocorrelation, not inflated widths. That
+observation turned out to be the central fact of the whole design:</p>
+<figure><img src="figures/wandering.png" style="width:100%"><figcaption>Figure 3. Monthly mean of the clean temperature residual, 2021–2024. With no attack, the station-minus-grid disagreement wanders by up to about ±1 σ for one to three months at a time (FAWN in 2024: +1.45 σ in March, +1.43 σ in October, −0.83 σ in July). A 12 % bias is 1–4 σ.</figcaption></figure>
+<div class="box"><b>Consequence.</b> No fixed threshold separates a 12 % attack from natural wandering at every site. A
+detector must accumulate evidence over days and its threshold must be a stated trade-off between false alarms and
+detection, set from data (section 5.1). A first design that removed a slow baseline (180-day median, 60-day gap) was
+implemented and measured; it did not lower false alarms overall (FAWN 4 → 2, Kansas 3 → 5 per year) and is kept off.</div>
+<p><b>Size of a 12 % attack in residual units</b> (12 % of the mean value divided by the fitted spread). This number predicts
+detectability (section 6.3):</p>
+<table class="num"><thead><tr><th>12 % of the mean value, in σ of the residual</th><th>azmet</th><th>fawn</th><th>kansas</th></tr></thead><tbody><tr><td>temperature</td><td>1.23</td><td>3.19</td><td>1.10</td></tr><tr><td>humidity</td><td>0.66</td><td>1.84</td><td>0.78</td></tr><tr><td>wind</td><td>0.55</td><td>0.64</td><td>0.53</td></tr><tr><td>solar</td><td>3.00</td><td>1.34</td><td>1.57</td></tr><tr><td>rain</td><td>0.08</td><td>0.06</td><td>0.07</td></tr></tbody></table>
+<h2>4.4 Residuals on clean against injected data</h2>
+<figure><img src="../docs/images/witness.png" style="width:92%"><figcaption>Figure 4. FAWN temperature, 12 % step (of the range) from 15 April 2024. Top: in real weather the station and the calibrated NASA POWER move together; the attack moves only the station. Bottom: their standardized disagreement wanders on clean days and jumps under attack.</figcaption></figure>
+<h2>4.5 Replay analysis</h2>
+<p>A replay is invisible in a single day's values (they are genuine weather) and does not repeat in the residuals either
+(the reference has moved on). It leaves one trace: an exact copy of the station's own earlier values. For every window
+of 7 days ending on day <i>t</i> and every lag ℓ from 1 to 730 days:</p>
+<pre>d(t, ℓ) = mean over the 7 days and 4 variables of |x[t−k] − x[t−k−ℓ]| / σ_train(variable)
+score(day) = min over the windows containing the day, min over ℓ, of d        flag if score &lt; 0.05</pre>
+<p>On clean training data the smallest natural distance was 0.10 (AZMET), 0.20 (FAWN) and 0.19 (Kansas): two to four
+times the tolerance. The matcher keeps the last 730 training days as history, so a replay early in the year still finds
+its source, and a lag of 1 also catches a frozen sensor (F4).</p>
+<h2>4.6 Change-point dating</h2>
+<p>Each CUSUM alarm is dated back to the day after the alarming sum was last at zero (the classic CUSUM change-point
+estimate). Alarms closer than 14 days form one episode with an estimated onset, a direction, the variable that raised it
+and a type (drift if a Mann-Kendall trend from onset to end is significant at 5 %, otherwise step). The median absolute
+onset error is 2–6 days for steps.</p>
+<h2>4.7 Not yet implemented</h2>
+<p>Physical-consistency residuals between variables (for example humidity against temperature and dew point) and the
+orbital-context residuals against Sentinel-2 L2A indicators (cloud, vegetation and moisture indices around the site) are
+specified but not implemented in Phase 1. They are the two additional witnesses that would address the small-attack
+limit of section 6.3.</p>
+
+
+<h1 id="s5">5. D4 Statistical and learned detection</h1>
+<h2>5.1 Detector S, the statistical baseline</h2>
+<p><b>Whitening.</b> The residuals are autocorrelated (lag-1 coefficient 0.1–0.7). An AR(1) model fitted per variable on
+the training years predicts each day from the previous one; the prediction error divided by its training standard deviation,
+<i>w<sub>t</sub> = (r<sub>t</sub> − φ r<sub>t−1</sub>) / σ<sub>e</sub></i>, is close to independent noise of variance 1,
+which is what CUSUM theory assumes. A lasting offset δ survives whitening as (1 − φ) δ / σ<sub>e</sub>.</p>
+<p><b>CUSUM with restart</b> (Page's test), two-sided, one pair of sums per variable:</p>
+<pre>U_t = max(0, U_{t−1} + w_t − k)        D_t = min(0, D_{t−1} + w_t + k)        k = 0.5 σ (slack)
+S_t = max over variables of max(U_t, −D_t)          alarm if S_t &gt; h, then every sum restarts at 0
+a missing day holds the sums (never filled)</pre>
+<p>Noise inside ±k cancels out; an offset larger than k builds up. An alarm is one event, and a lasting attack produces
+repeated alarms. <b>The threshold h is not guessed:</b> it is the lowest value giving at most one alarm per year on the
+clean training years, found by bisection (a higher h never gives more alarms). The result adapts to each site:
+h = 8.9 (AZMET), 14.2 (FAWN, the site that wanders most), 8.6 (Kansas). This matters because the final test site is hidden.</p>
+<p><b>Mahalanobis distance</b> (one unusual day across variables): robust centre and scale (median, MAD), covariance on the
+standardized training residuals with 10 % shrinkage toward the diagonal; d² is compared with the χ² quantile at 0.999
+with 4 degrees of freedom (18.47).</p>
+<p><b>Replay matcher</b>: section 4.5. <b>Trend</b>: rolling Mann-Kendall z over 150 days on the prewhitened residuals,
+threshold the larger of the Bonferroni-corrected critical value (|z| &gt; 3.66 for α = 0.001 over 4 variables) and the
+value allowing one alarm per year on training. It flags 9–20 % of clean days at two sites, because a 150-day window stays
+over the threshold for weeks, so it is reported but excluded from the combined flag.</p>
+<p>The combined flag of detector S is CUSUM OR replay matcher OR Mahalanobis. Precipitation is not monitored (its residual
+is undefined on dry days).</p>
+<h2>5.2 Detector M, the learned detector</h2>
+<p>A one-class model trained on clean windows only. Features per day (all causal): for each reference and temporal
+residual, its level, 1-day difference, 7- and 30-day means, 7-day standard deviation and slope, 30-day sum; plus the 7-day
+correlation of station and POWER day-to-day changes, the 7-day replay distances at offsets 7, 28 and 364 days, and simple
+QC flags, with explicit missing-value indicators. Six PyOD models were trained (Isolation Forest, ECOD, COPOD, HBOS, KNN,
+LOF); <b>LOF</b> ranked first on the validation attacks (mean ROC-AUC 0.73 against 0.55–0.71). Its thresholds are the
+99th percentile of clean scores per site and season.</p>
+<div class="box warn"><b>Caveat on M.</b> M's thresholds were set on the clean 2024 data and its model was chosen on the
+2024 attacks, the same year it is evaluated on, and its replay features look back exactly the offsets used in the
+replay scenarios. Its numbers are therefore optimistic. Detector S uses 2021–2023 only. The fair fix (thresholds by
+leaving one training year out) is listed for Phase 2.</div>
+<h2>5.3 Fusion: a calibrated compromise probability</h2>
+<p>The daily outputs of S and M become seven features: <code>cusum_ratio</code> (statistic / threshold),
+<code>cusum_recent</code> (alarms in the last 30 days), <code>maha_log</code> = log(1 + d²/threshold),
+<code>replay_log</code> = log(tolerance / copy distance), <code>trend_ratio</code>, <code>m_flag</code> and
+<code>m_recent</code>. A logistic regression, p = σ(β₀ + Σ βᵢ xᵢ), is fitted by maximum likelihood on labelled runs
+(attacked days 1, all others 0). <b>Leave one site out:</b> the model applied at a site is fitted on the attacked and clean
+runs of the two other sites only, as the hidden test site will be.</p>
+<table class="num"><thead><tr><th>held-out site</th><th>intercept</th><th>cusum_ratio</th><th>cusum_recent</th><th>maha_log</th><th>replay_log</th><th>trend_ratio</th><th>m_flag</th><th>m_recent</th></tr></thead><tbody><tr><td>azmet</td><td>-2.24</td><td>1.12</td><td>0.54</td><td>1.71</td><td>0.09</td><td>-0.25</td><td>1.54</td><td>-0.02</td></tr><tr><td>fawn</td><td>-2.46</td><td>1.77</td><td>0.59</td><td>0.93</td><td>-0.07</td><td>-0.33</td><td>1.39</td><td>-0.03</td></tr><tr><td>kansas</td><td>-1.55</td><td>1.72</td><td>0.79</td><td>1.58</td><td>0.37</td><td>-0.81</td><td>1.47</td><td>-0.03</td></tr></tbody></table>
+<p>The coefficients are stable across the three fits and readable: a lasting CUSUM offset, an unusual day and an M alarm all
+raise the probability; the trend feature gets a negative weight, because once CUSUM is known a high trend score mostly marks
+natural wandering.</p>
+<figure><img src="../docs/images/calibration.png" style="width:48%"><figcaption>Figure 5. Reliability of the compromise probability on the held-out sites (277,794 days): of the days scored near 0.3, 32 % were attacked; of those scored 0.9–1.0, 93 %. Brier score 0.137 against 0.162 for always predicting the base rate.</figcaption></figure>
+<p>The probability is relative to the share of attacked days in the evaluation runs (20 %); a deployment
+with rarer attacks shifts it by Bayes' rule on the odds, which the code provides.</p>
+<h2>5.4 Training protocol</h2>
+<table class=""><thead><tr><th>What is fitted</th><th>On which data</th><th>Note</th></tr></thead><tbody><tr><td>Calibration, AR models, CUSUM / trend / Mahalanobis thresholds, replay history</td><td>clean 2021–2023 of each site</td><td>never sees 2024 or any attack</td></tr><tr><td>Detector M model and features</td><td>clean 2021–2023 windows of the three sites</td><td>thresholds on clean 2024 (caveat above)</td></tr><tr><td>Fusion and trust bands (evaluation)</td><td>attacked + clean runs of the two other sites</td><td>leave one site out</td></tr><tr><td>Fusion and trust bands (deployment, new data)</td><td>all three sites, frozen</td><td>S-only variant for stations without M</td></tr><tr><td>Every reported number</td><td>2024, held-out site where relevant</td><td>attacks only ever in 2024 (checked by the runner)</td></tr></tbody></table>
+<h2>5.5 ROC, precision-recall and fixed false-alarm rates</h2>
+<figure><img src="figures/roc.png" style="width:100%"><figcaption>Figure 6. Per-day ROC of the compromise probability on the held-out site, for the full fusion and three reduced ones. Every attacked day counts, including the first days of an attack and the many attacks too small to be seen, so per-day AUC understates episode detection (section 6).</figcaption></figure>
+<table class="num"><thead><tr><th>Fusion variant</th><th>ROC-AUC</th><th>PR-AUC</th><th>TPR @ 1 % FPR</th><th>TPR @ 0.1 % FPR</th><th>AUC step</th><th>AUC drift</th><th>AUC replay</th></tr></thead><tbody><tr><td>full fusion (S + M)</td><td>0.700</td><td>0.486</td><td>0.171</td><td>0.061</td><td>0.696</td><td>0.700</td><td>0.964</td></tr><tr><td>S only</td><td>0.696</td><td>0.469</td><td>0.157</td><td>0.056</td><td>0.689</td><td>0.697</td><td>0.951</td></tr><tr><td>M only</td><td>0.650</td><td>0.406</td><td>0.088</td><td>0.008</td><td>0.684</td><td>0.633</td><td>0.910</td></tr><tr><td>CUSUM only</td><td>0.699</td><td>0.453</td><td>0.141</td><td>0.032</td><td>0.683</td><td>0.705</td><td>0.874</td></tr><tr><td>without CUSUM</td><td>0.654</td><td>0.454</td><td>0.177</td><td>0.043</td><td>0.690</td><td>0.636</td><td>0.978</td></tr><tr><td>without Mahalanobis</td><td>0.700</td><td>0.473</td><td>0.166</td><td>0.040</td><td>0.690</td><td>0.703</td><td>0.948</td></tr><tr><td>without replay matcher</td><td>0.705</td><td>0.490</td><td>0.170</td><td>0.061</td><td>0.698</td><td>0.707</td><td>0.970</td></tr><tr><td>without trend</td><td>0.698</td><td>0.489</td><td>0.168</td><td>0.061</td><td>0.696</td><td>0.697</td><td>0.970</td></tr></tbody></table>
+<h2>5.6 Ablation: which evidence matters</h2>
+<figure><img src="figures/ablation.png" style="width:100%"><figcaption>Figure 7. Per-day ROC-AUC on the held-out site with groups of evidence removed.</figcaption></figure>
+<p><b>Reading the ablation.</b> Removing the CUSUM evidence costs the most (AUC 0.700 → 0.654, and the drift AUC
+0.700 → 0.636): accumulating disagreement over days is the core of the detection. CUSUM alone already reaches
+0.699; detector M adds a little on top of S (0.696 → 0.700, TPR at 1 % FPR 16 → 17 %).
+Removing the replay matcher's feature does <i>not</i> lower the per-day AUC, even for replays: a replayed week also disagrees
+with NASA POWER, so CUSUM and Mahalanobis carry most of that evidence. The replay matcher's value is elsewhere: it names the
+attack, dates it to the day, and has zero false alarms (section 6.2), which is what an operator and the alert need. The
+per-day ceiling of about 0.70 is set by the many attacks smaller than the natural disagreement (section 6.3), not by the
+fusion. Sentinel-2 cannot be ablated because it is not yet computed; that is the Phase 2 ablation.</p>
+<h2>5.7 Latency and memory of the detector itself</h2>
+<p>The whole defence (calibration fit, detectors, fusion, responses, product) runs on four years of daily data for one
+station in 24.86 s (17.01 ms per reading, including the fits), with a peak Python memory of
+29.5 MiB. Per-station detector state is 1444 bytes plus 23521 bytes of replay history;
+the fusion model and bands are 2089 bytes; detector M's saved model for three sites is 4.18 MiB.</p>
+
+
+<h1 id="s6">6. D5 Adversarial validation and response</h1>
+<h2>6.1 The official standard scenario</h2>
+<p><b>File mode, attacker at the station (P1),</b> as the jury will supply it: the series arrives with the injection inside.
+Per site, the calibration and the detectors are fitted once on the clean 2021–2023 data; every attack is then injected
+into 2024 and scored with the same fitted models (exact, since the attack never touches the training years).</p>
+<table class=""><thead><tr><th>Attack</th><th>Variables</th><th>Signs</th><th>Meaning of %</th><th>Other</th><th>Runs per site</th></tr></thead><tbody><tr><td>12 % step, 60 days</td><td>temperature, humidity, wind, solar</td><td>up, down</td><td>value, range, std</td><td>4 onsets (one per season)</td><td>96</td></tr><tr><td>drift to 15 %, held 30 days</td><td>same 4</td><td>up, down</td><td>value, range, std</td><td>ramp 30, 60, 90 days × 2 onsets</td><td>144</td></tr><tr><td>7-day replay</td><td>the whole record</td><td>—</td><td>—</td><td>source 7, 28, 364 days back × 4 onsets</td><td>12</td></tr></tbody></table>
+<p><b>Fair detection.</b> A detector with a few false alarms a year will sometimes alarm inside an attack window by chance.
+Every attacked run is therefore compared with the clean run of the same site: <b>an alarm counts for the attack only if the
+clean run has no alarm that day</b>. An episode is detected if such an alarm falls between its first and last attacked day.
+Rates carry 95 % Wilson intervals.</p>
+<h2>6.2 Results</h2>
+<table class="num"><thead><tr><th>Attack</th><th>Detector S: detected (95 % CI)</th><th>S latency</th><th>S onset error</th><th>Detector M: detected</th><th>M latency</th><th>S or M</th></tr></thead><tbody><tr><td>12 % step, of value</td><td>58/96 = <b>60 %</b> <span class='small'>(50–70)</span></td><td>12 d</td><td>3 d</td><td>78/96 = <b>81 %</b> <span class='small'>(72–88)</span></td><td>10 d</td><td>80/96 = <b>83 %</b> <span class='small'>(75–89)</span></td></tr><tr><td>12 % step, of range</td><td>80/96 = <b>83 %</b> <span class='small'>(75–89)</span></td><td>6 d</td><td>2 d</td><td>84/96 = <b>88 %</b> <span class='small'>(79–93)</span></td><td>6 d</td><td>90/96 = <b>94 %</b> <span class='small'>(87–97)</span></td></tr><tr><td>12 % step, of std</td><td>34/96 = <b>35 %</b> <span class='small'>(27–45)</span></td><td>34 d</td><td>6 d</td><td>54/96 = <b>56 %</b> <span class='small'>(46–66)</span></td><td>11 d</td><td>57/96 = <b>59 %</b> <span class='small'>(49–69)</span></td></tr><tr><td>drift to 15 %, of value</td><td>102/144 = <b>71 %</b> <span class='small'>(63–78)</span></td><td>38 d</td><td>27 d</td><td>121/144 = <b>84 %</b> <span class='small'>(77–89)</span></td><td>31 d</td><td>128/144 = <b>89 %</b> <span class='small'>(83–93)</span></td></tr><tr><td>drift to 15 %, of range</td><td>123/144 = <b>85 %</b> <span class='small'>(79–90)</span></td><td>32 d</td><td>24 d</td><td>127/144 = <b>88 %</b> <span class='small'>(82–92)</span></td><td>29 d</td><td>137/144 = <b>95 %</b> <span class='small'>(90–98)</span></td></tr><tr><td>drift to 15 %, of std</td><td>55/144 = <b>38 %</b> <span class='small'>(31–46)</span></td><td>48 d</td><td>33 d</td><td>90/144 = <b>62 %</b> <span class='small'>(54–70)</span></td><td>36 d</td><td>90/144 = <b>62 %</b> <span class='small'>(54–70)</span></td></tr><tr><td>7-sample replay</td><td>36/36 = <b>100 %</b> <span class='small'>(90–100)</span></td><td>0 d</td><td>1 d</td><td>34/36 = <b>94 %</b> <span class='small'>(82–98)</span></td><td>0 d</td><td>36/36 = <b>100 %</b> <span class='small'>(90–100)</span></td></tr></tbody></table>
+<figure><img src="../docs/images/detection.png" style="width:100%"><figcaption>Figure 8. Episodes detected per attack and meaning of the percentage, detectors S and M, with 95 % intervals (756 attacked runs, 3 sites, 2024).</figcaption></figure>
+<figure><img src="figures/latency.png" style="width:100%"><figcaption>Figure 9. Days from onset to the first alarm of detector S, detected episodes only.</figcaption></figure>
+<h2>6.3 What decides detection</h2>
+<table class="num"><thead><tr><th>Variable (detector S)</th><th>step, value</th><th>step, range</th><th>step, std</th><th>drift, value</th><th>drift, range</th><th>drift, std</th></tr></thead><tbody><tr><td>temperature</td><td>83 %</td><td>100 %</td><td>50 %</td><td>97 %</td><td>100 %</td><td>61 %</td></tr><tr><td>solar</td><td>88 %</td><td>100 %</td><td>62 %</td><td>100 %</td><td>100 %</td><td>64 %</td></tr><tr><td>humidity</td><td>38 %</td><td>50 %</td><td>12 %</td><td>44 %</td><td>44 %</td><td>6 %</td></tr><tr><td>wind</td><td>33 %</td><td>83 %</td><td>17 %</td><td>42 %</td><td>97 %</td><td>22 %</td></tr></tbody></table>
+<figure><img src="../docs/images/size.png" style="width:88%"><figcaption>Figure 10. Steps detected against their size in standard deviations of the station-minus-reference difference. Above about 1.5 σ attacks are almost always caught; below about 0.7 σ they hide in the natural wandering of figure 3.</figcaption></figure>
+<p>The sign of the attack (up 60 %, down 60 % of steps) and the onset season (56–64 %) make no difference; the size relative
+to the natural disagreement explains almost everything. Temperature and solar attacks read as value or range are 1.6–3 σ;
+humidity and wind attacks and every "of std" attack are 0.3–1 σ.</p>
+<h2>6.4 False alarms, including genuine extreme weather</h2>
+<table class="num"><thead><tr><th>Alarm events per year, clean 2024</th><th>azmet</th><th>fawn</th><th>kansas</th></tr></thead><tbody><tr><td>S</td><td>3.0</td><td>5.0</td><td>5.0</td></tr><tr><td>S:cusum</td><td>1.0</td><td>4.0</td><td>3.0</td></tr><tr><td>S:mahalanobis</td><td>2.0</td><td>1.0</td><td>3.0</td></tr><tr><td>S:replay</td><td>0.0</td><td>0.0</td><td>0.0</td></tr><tr><td>S:trend</td><td>0.0</td><td>7.0</td><td>6.0</td></tr><tr><td>M</td><td>4.0</td><td>4.0</td><td>4.0</td></tr><tr><td>S or M</td><td>6.0</td><td>9.0</td><td>8.0</td></tr></tbody></table>
+<p>The combined detector S raises 4.3 alarm events per station-year (1.2 % of days); the replay matcher none.
+The CUSUM budget was one per year on 2021–2023 and 2024 gave 1–4: the test year wanders more than the training years. This
+gap is reported rather than hidden by retuning on 2024.</p>
+<figure><img src="figures/extreme.png" style="width:100%"><figcaption>Figure 11. False alarms on genuine extreme-weather days (daily temperature beyond the 5 % tails of its monthly climatology, or rain above the 95th percentile of wet days) against ordinary days, clean 2024.</figcaption></figure>
+<p>Extreme days are flagged more often than ordinary ones at some sites (Kansas detector S 5.9 % against 0.9 %; FAWN not
+trusted on 14 % of extreme days against 2 %). The absolute numbers are small (34–44 extreme days per site) but the direction
+is clear: the reference represents extremes less well than ordinary days. This is the test a naive anomaly detector fails
+outright; ours fails it mildly, and it is a Phase 2 item (season-and-regime-dependent spread).</p>
+<h2>6.5 The same attacks at the three attacker positions</h2>
+<p>Section 3.7: at P2 every attacked record is rejected by layer 1, at P3 the ledger breaks on the first rewritten day,
+at P1 everything passes and detection carries the whole result. The standard test is a P1 situation, which is why the
+detection layer is where the effort went.</p>
+<h2>6.6 Adaptive attackers: where the defence stops working</h2>
+<h3>Stealth budget (E6, approximating E9): how large a step passes?</h3>
+<figure><img src="figures/stealth.png" style="width:100%"><figcaption>Figure 12. Steps of 2 to 30 % detected by detector S, per variable, at the three sites and two onsets.</figcaption></figure>
+<table class="num"><thead><tr><th>Variable</th><th>smallest step detected in at least half of runs, % of value</th><th>same, % of range</th></tr></thead><tbody><tr><td>temperature</td><td>5 %</td><td>5 %</td></tr><tr><td>solar</td><td>5 %</td><td>5 %</td></tr><tr><td>humidity</td><td>20 %</td><td>16 %</td></tr><tr><td>wind</td><td>8 %</td><td>8 %</td></tr></tbody></table>
+<p>A fully informed attacker can sustain, undetected in most runs, a step smaller than the sizes above. For
+<b>temperature and solar</b> a 5 % step is already caught in at least half of the runs and 8–12 % in all of them, so the
+official 12 % is well outside the budget. For <b>humidity</b> the threshold is 16–20 %: the official 12 % humidity step is
+<b>inside</b> the budget. <b>Wind</b> is caught in about half of the runs from 8 % upward but never reliably when read relative
+to the value. This is the quantitative statement of the residual risk of section 2.8. (The detections at 2 % come from one
+site in each case; part of them can be the alarm-shift effect noted in section 6.1.)</p>
+<h3>E1: slower drift</h3>
+<figure><img src="figures/slow_drift.png" style="width:100%"><figcaption>Figure 13. Drifts to +15 % of the range reached over 30 to 270 days (no hold).</figcaption></figure>
+<p>Detection against ramp length (all variables): 30 days 50 %, 60 days 83 %, 90 days 83 %, 180 days 83 %, 270 days 92 %. A slower drift is not
+less detected: it is detected <i>more</i> often, because it stays in the data longer, and the CUSUM has no adaptation to
+outwait (it compares with an independent witness, not with the station's own past). It is detected <b>later</b>: the median
+latency grows from 16 days (30-day ramp) to 77 days (270-day ramp). That delay is what an attacker buys by
+going slowly, and it is the number to compare with the time a drift needs to change a decision. Humidity remains the weak
+variable at every ramp length.</p>
+<h3>E5: perturbed replay</h3>
+<figure><img src="figures/perturbed_replay.png" style="width:100%"><figcaption>Figure 14. A seven-day replay (copied 28 days back) with Gaussian noise added to every replayed value, at 3 sites and 4 onsets.</figcaption></figure>
+<p>Replays detected by the replay matcher / by detector S against noise (in standard deviations of each variable):
+0 σ: 100 / 100 %, 0.01 σ: 100 / 100 %, 0.03 σ: 100 / 100 %, 0.05 σ: 100 / 100 %, 0.1 σ: 0 / 100 %, 0.2 σ: 0 / 100 %, 0.4 σ: 0 / 100 %. Noise of 0.1 σ defeats the exact-copy matcher, as
+expected from its 0.05 σ tolerance. <b>Detector S as a whole still catches every perturbed replay</b>, through CUSUM and
+Mahalanobis: the replayed week no longer follows NASA POWER's weather for those days, and noise cannot hide that. The
+evasion works against one detector and fails against the defence, which is the argument for layering independent evidence.
+The analogue replay (E4: replay the past week that best matches the current reference) is the harder variant and is planned.</p>
+<h3>Layer 1 evasion</h3>
+<p>Provenance stripping (F10) is rejected (unsigned records are never accepted); a forged or modified record fails its
+signature; a replayed or reordered one fails the sequence check; a dropped one raises a chain gap and the cadence
+watchdog (all unit-tested). The only way around layer 1 is a station key (F11), which turns the attacker into P1, the case
+evaluated above.</p>
+<h2>6.7 Response policy and its results</h2>
+<p><b>Trust dynamics.</b> Each day, risk<sub>t</sub> = risk<sub>t−1</sub> + a (p<sub>t</sub> − risk<sub>t−1</sub>) and
+trust<sub>t</sub> = 1 − risk<sub>t</sub>, with a = 0.5 when p<sub>t</sub> exceeds the current risk (trust falls fast) and
+a = 0.05 otherwise (half of the lost trust returns in about 14 quiet days). One day at p = 0.9 takes trust from 1 to 0.55;
+an attacker cannot reset trust by pausing a day.</p>
+<p><b>Bands, set on data and frozen:</b> de-weighting below the trust level clean days go under 5 % of the time, quarantine
+below the level they go under 0.5 % of the time (on the fitting sites), with hysteresis: release only above the
+de-weighting limit.</p>
+<table class=""><thead><tr><th>Response</th><th>When</th><th>What</th></tr></thead><tbody><tr><td>De-weighting</td><td>band de-weighted</td><td>value used = w · station + (1 − w) · calibrated reference, w falling linearly 1 → 0 across the band, for the <b>implicated</b> variables only (14-day mean residual beyond 1 σ; the whole record for a detected replay)</td></tr><tr><td>Verification request</td><td>de-weighted and trust still falling (at most every 14 days)</td><td>ask for independent evidence: next clear Sentinel-2 view, neighbouring station, technician visit</td></tr><tr><td>Quarantine</td><td>band quarantined</td><td>w = 0: implicated variables replaced by the calibrated reference</td></tr><tr><td>Alert</td><td>on entering quarantine</td><td>operator notified with the reason (the evidence that drove the probability, a detected replay named explicitly), variable, direction, type and estimated onset</td></tr></tbody></table>
+<p>Replacing only implicated variables matters: a first version replaced the whole record, rain included, and made decisions
+<i>worse</i> (wrong-decision days 14 % → 33 % on a test set), because substituting a grid cell's rain for a point gauge changes
+the water balance by itself.</p>
+<table class="num"><thead><tr><th>Attack</th><th>De-weighted (95 % CI)</th><th>median days</th><th>Quarantined + alert</th><th>median days</th><th>mean weight in attack</th></tr></thead><tbody><tr><td>drift, of range</td><td>131/144 = 91% (85%-95%)</td><td>24</td><td>122/144 = 85% (78%-90%)</td><td>33</td><td>0.52</td></tr><tr><td>drift, of std</td><td>82/144 = 57% (49%-65%)</td><td>36</td><td>53/144 = 37% (29%-45%)</td><td>50</td><td>0.86</td></tr><tr><td>drift, of value</td><td>123/144 = 85% (79%-90%)</td><td>31</td><td>109/144 = 76% (68%-82%)</td><td>38</td><td>0.63</td></tr><tr><td>replay</td><td>34/36 = 94% (82%-98%)</td><td>0</td><td>34/36 = 94% (82%-98%)</td><td>1</td><td>0.12</td></tr><tr><td>step, of range</td><td>83/96 = 86% (78%-92%)</td><td>6</td><td>73/96 = 76% (67%-83%)</td><td>7</td><td>0.39</td></tr><tr><td>step, of std</td><td>40/96 = 42% (32%-52%)</td><td>17</td><td>26/96 = 27% (19%-37%)</td><td>25</td><td>0.88</td></tr><tr><td>step, of value</td><td>69/96 = 72% (62%-80%)</td><td>9</td><td>58/96 = 60% (50%-70%)</td><td>12</td><td>0.63</td></tr></tbody></table>
+<p><b>Cost on honest stations</b> (clean 2024 of each held-out site):</p>
+<table class="num"><thead><tr><th>Site</th><th>de-weighted days</th><th>quarantine days / yr</th><th>quarantines / yr</th><th>verification requests / yr</th><th>decision days changed by the defence</th></tr></thead><tbody><tr><td>azmet</td><td>0 %</td><td>11</td><td>1</td><td>1</td><td>0.0 %</td></tr><tr><td>fawn</td><td>1 %</td><td>7</td><td>1</td><td>1</td><td>1.7 %</td></tr><tr><td>kansas</td><td>14 %</td><td>0</td><td>0</td><td>5</td><td>0.6 %</td></tr></tbody></table>
+<figure><img src="../docs/images/gui_simulate_trust.png" style="width:100%"><figcaption>Figure 15. The operator view (control room, Simulate attack): a seven-day replay at AZMET from 10 July 2024 (red band). The probability spikes, the station is quarantined two days later with an alert naming the replay, and released once it agrees with NASA POWER again.</figcaption></figure>
+<h2>6.8 Decisions with and without the defence</h2>
+<p>Every series is turned into the decision it would drive: ET0 by FAO-56 Penman-Monteith from temperature, humidity, wind
+and solar radiation; the 30-day water balance B = Σ (rain − ET0); and a level per site and month from the clean training
+years: <b>normal</b> (B ≥ 30th percentile), <b>dry</b>, irrigation advised (below the 30th), <b>severe drought</b>, the insurance
+trigger (below the 10th). Three decision series are compared over the attack and the 30 days after it: from the true data,
+from the attacked data with no defence (C0), and after the responses (C4, full system). At P1, provenance alone (C2)
+changes nothing, so C2 = C0.</p>
+<figure><img src="../docs/images/decisions.png" style="width:100%"><figcaption>Figure 16. Share of days on which the farm decision is wrong because of the attack.</figcaption></figure>
+<table class="num"><thead><tr><th>Attack</th><th>wrong days, no defence (C0)</th><th>with the defence (C4)</th><th>change</th><th>attacks that changed the decision</th><th>of those, wrong and issued as TRUSTED</th></tr></thead><tbody><tr><td>drift, of range</td><td>11.0 %</td><td>5.6 %</td><td>−49 %</td><td>129</td><td>45 %</td></tr><tr><td>drift, of std</td><td>2.5 %</td><td>3.2 %</td><td>+29 %</td><td>99</td><td>64 %</td></tr><tr><td>drift, of value</td><td>7.3 %</td><td>4.8 %</td><td>−34 %</td><td>127</td><td>51 %</td></tr><tr><td>replay</td><td>16.1 %</td><td>11.6 %</td><td>−28 %</td><td>21</td><td>0 %</td></tr><tr><td>step, of range</td><td>10.5 %</td><td>5.9 %</td><td>−44 %</td><td>82</td><td>28 %</td></tr><tr><td>step, of std</td><td>2.4 %</td><td>3.1 %</td><td>+29 %</td><td>65</td><td>66 %</td></tr><tr><td>step, of value</td><td>6.1 %</td><td>4.7 %</td><td>−23 %</td><td>76</td><td>45 %</td></tr></tbody></table>
+<p>Overall the defence cuts wrong-decision days from 7.1 % to 4.9 % (32 %). The more important effect is that
+wrong decisions stop being <b>silent</b>: without the defence every wrong decision is issued as if sound; with it, a decision
+is TRUSTED only if the station was trusted over its whole 30-day window, otherwise DEGRADED (pending verification). No
+replay produced a wrong decision issued as trusted (21 replays changed the decision without defence). For the
+smallest attacks ("of std") the defence slightly increases wrong days (2.4 → 3.1 %): they are rarely detected, and partial
+de-weighting toward a reference that is itself off by about 1 σ can move a decision close to a level boundary. Reported,
+not tuned away.</p>
+<h2>6.9 Blind rehearsal</h2>
+<p>Not performed in Phase 1: it needs one person to inject at a site and interval the others do not know, and the final
+work was done by one person. The file-mode tool (section 8) is built for it and it is the first Phase 2 rehearsal.</p>
+
+
+<h1 id="s7">7. D6 Datasets</h1>
+<table class=""><thead><tr><th>Dataset</th><th>Provider</th><th>Content</th><th>Period</th><th>Licence</th><th>Identifier / checksum</th></tr></thead><tbody><tr><td>NASA POWER Daily API (official)</td><td>NASA Langley Research Center</td><td>point, community AG: T2M, RH2M, WS2M, PRECTOTCORR, ALLSKY_SFC_SW_DWN</td><td>3 points, 2021–2024</td><td>free; acknowledgement of the NASA Langley Research Center POWER Project requested</td><td>JSON responses cached with SHA-256 manifest</td></tr><tr><td>AZMET daily</td><td>University of Arizona</td><td>station az09; temperature, humidity, wind (3 m), rain, solar</td><td>2021–2024</td><td>free; cite the network and the access date</td><td><code>1e9e8e85…</code> (raw)</td></tr><tr><td>FAWN 15-minute observations</td><td>University of Florida IFAS</td><td>station Okahumpka (303); aggregated to daily</td><td>2021–2024</td><td>free to the public</td><td>yearly CSV files, SHA-256 in the repository</td></tr><tr><td>Kansas Mesonet daily</td><td>Kansas State University</td><td>station Manhattan; rain = larger of two gauges</td><td>2021–2024</td><td>free for research with attribution (policy to confirm)</td><td><code>095031e7…</code> (raw)</td></tr><tr><td>Copernicus Sentinel-2 L2A</td><td>ESA / Copernicus Data Space</td><td>cloud, vegetation and moisture indicators</td><td>—</td><td>free, open</td><td>not used in Phase 1</td></tr></tbody></table>
+<p><b>Cleaned files read by the pipeline</b> (one schema, full daily calendar), committed in the repository:</p>
+<table class=""><thead><tr><th>File</th><th>Size</th><th>SHA-256 (first 16 hex)</th></tr></thead><tbody><tr><td><code>azmet_daily_clean.csv</code></td><td>50 KB</td><td><code>39658ac6e085f787…</code></td></tr><tr><td><code>fawn_daily_clean.csv</code></td><td>61 KB</td><td><code>ec09fcab7d55e858…</code></td></tr><tr><td><code>kansas_daily_clean.csv</code></td><td>56 KB</td><td><code>f6637a841ecedad1…</code></td></tr><tr><td><code>power_28.682_-81.886_daily_clean.csv</code></td><td>56 KB</td><td><code>81435b8a8bf80129…</code></td></tr><tr><td><code>power_32.48_-109.93_daily_clean.csv</code></td><td>55 KB</td><td><code>b7ea93b32352a17f…</code></td></tr><tr><td><code>power_39.209_-96.592_daily_clean.csv</code></td><td>55 KB</td><td><code>a219d8bf1a776b73…</code></td></tr></tbody></table>
+<p>Scripts re-download the raw data (<code>data/scripts/fetch_2021_2024.py</code>) and rebuild these files
+(<code>data/scripts/clean.py</code>); no large data is required beyond them. Known limits: rain agrees least with NASA POWER
+at every site (point against grid average); one station per site, so the offsets are not valid for a whole climate.</p>
+
+
+<h1 id="s8">8. Reproduction, tools and run time</h1>
+<table class=""><thead><tr><th>Command</th><th>Produces</th><th>Time</th></tr></thead><tbody><tr><td><code>python -m pytest</code></td><td>159 unit and integration tests</td><td>1 min</td></tr><tr><td><code>python scripts/run_all.py</code></td><td>standard scenario, 756 attacked runs, detectors S and M (tables of section 6.1–6.4)</td><td>10 min</td></tr><tr><td><code>python scripts/run_trust.py</code></td><td>probability, trust, responses, decisions, leave one site out (sections 5.3, 6.7, 6.8)</td><td>12 min</td></tr><tr><td><code>python scripts/report_metrics.py</code></td><td>layer 1 positions, cost, ROC and ablation, extreme weather, evasion sweeps</td><td>15 min</td></tr><tr><td><code>python scripts/train_fusion.py</code></td><td>the frozen fusion model used on new data</td><td>12 min</td></tr><tr><td><code>python scripts/build_report.py</code></td><td>this report (HTML and PDF) from the results</td><td>1 min</td></tr></tbody></table>
+<p>Every setting lives in one YAML file per stage (<code>config/</code>, appendix A); random seeds are fixed (42); package versions
+are pinned in <code>requirements.txt</code> (numpy 2.5.4, pandas 3.0.6, scipy 1.18.1,
+scikit-learn 1.9.1). Hardware: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz, 19.7 GB RAM, Windows 11 (10.0.26200), Python 3.12.10; laptop CPU only, no GPU.</p>
+<h2>8.1 File mode: any station series plus its coordinates</h2>
+<p>What the hidden-site test looks like. <code>python scripts/assess.py station.csv --lat … --lon …</code> (or
+<code>mingw32-make assess</code>): columns are recognised automatically (NASA POWER names included), sub-daily data is
+aggregated, NASA POWER for the place and days is downloaded once and cached, the calibration and detectors are fitted on the
+first part of the series (assumed clean; two thirds by default, or given dates), and the rest is scored. Outputs per day:
+detector scores, compromise probability, trust and band, the series after the responses, the decision and its confidence;
+plus every action with its reason and every episode with its estimated onset.</p>
+<h2>8.2 The control room</h2>
+<p>A graphical tool (<code>mingw32-make gui</code>) runs and shows everything: <i>Assess data</i> (file mode on any CSV or
+Excel file), <i>Simulate attack</i> (site, attack, size, meaning of "12 %", onset, variables and attacker position P1/P2/P3,
+with a verdict), <i>Experiments</i> (the commands above with a live log and their tables) and <i>Configs &amp; docs</i>.</p>
+<figure><img src="../docs/images/gui_assess_summary.png" style="width:100%"><figcaption>Figure 17. Assess data: the summary page of an assessment, with every action and its reason, the CUSUM episodes and the decision with and without the defence.</figcaption></figure>
+<figure><img src="../docs/images/gui_assess_detectors.png" style="width:100%"><figcaption>Figure 18. Assess data: every detector score against its threshold, with its alarms.</figcaption></figure>
+
+
+<h1 id="s9">9. Mandatory metrics</h1>
+<table class=""><thead><tr><th>Metric</th><th>Result</th><th>Section</th></tr></thead><tbody><tr><td><b>Detection quality</b></td><td>episode detection per attack and meaning of 12 % (section 6.2): replay 100 %, step 60 / 83 / 35 % and drift 71 / 85 / 38 % (value / range / std) for S; per-day ROC-AUC 0.700 (fusion), TPR 17 % at 1 % FPR; onset error 2–6 days (steps); probability calibration: Brier 0.137; wrong-decision days −32 %</td><td>6.2, 5.5, 4.6, 5.3, 6.8</td></tr><tr><td><b>False alarms</b></td><td>S 4.3 and M 4.0 alarm events per station-year (1.2 % of days); replay matcher 0; on extreme-weather days 0–6 % against 0.6–1.5 % on ordinary days; false quarantines about one per station-year (0–11 days)</td><td>6.4, 6.7</td></tr><tr><td><b>Latency</b></td><td>days from onset to first alarm (median): replay 0 d, step 6 d (range) – 12 d (value), drift 32 d – 38 d; to quarantine: replay 1 d, step 7–12 d; processing 17.01 ms per reading including fits; cadence: daily</td><td>6.2, 6.7, 5.7</td></tr><tr><td><b>Memory</b></td><td>peak 29.5 MiB for 4 station-years; per-station state 1444 bytes + 23521 bytes; models 4.18 MiB (M) and 2089 bytes (fusion)</td><td>5.7, 3.8</td></tr><tr><td><b>Security overhead</b></td><td>118 bytes per record (139 bytes total with 5 variables); sign 70.6 µs, verify 240.1 µs, ledger append 2.1 µs</td><td>3.5, 3.8</td></tr></tbody></table>
+
+<h1 id="s10">10. Limitations and Phase 2 plan</h1>
+<ul>
+<li><b>Small attacks are not caught.</b> Below about 0.7 σ of the station-to-reference difference (every "12 % of std" case,
+most humidity and wind cases). <i>Plan:</i> a second independent witness: Sentinel-2 L2A indicators (an arbiter when station
+and reference disagree) and neighbouring stations; physical-consistency residuals between variables.</li>
+<li><b>Decisions can still flip early,</b> before the evidence is strong enough to act; with daily data and a 12 % change this
+floor cannot be removed without false alarms on honest stations. <i>Plan:</i> margin-to-harm analysis per decision level.</li>
+<li><b>Extreme weather</b> is flagged somewhat more often than ordinary days. <i>Plan:</i> regime-dependent spreads.</li>
+<li><b>Detector M is optimistic and site-bound.</b> <i>Plan:</i> thresholds by leaving one training year out; features
+independent of the replay offsets.</li>
+<li><b>Small evaluation base:</b> three sites, one test year, no held-out site, no blind rehearsal. <i>Plan:</i> two held-out sites
+and a blind rehearsal with the file-mode tool.</li>
+<li><b>File mode needs a clean start</b> (baseline poisoning, E7). <i>Plan:</i> cold-start calibration from NASA POWER climatology
+and the training years of neighbouring stations.</li>
+<li><b>Not evaluated:</b> F4–F9 as separate injections, evasions E3, E4, E8.</li>
+</ul>
+
+<h1 id="refs">References</h1>
+<ol class="small">
+<li>Y. Liu, P. Ning, M. K. Reiter, "False data injection attacks against state estimation in electric power grids", ACM CCS 2009.</li>
+<li>R. Langner, "Stuxnet: dissecting a cyberwarfare weapon", IEEE Security &amp; Privacy 9(3), 2011.</li>
+<li>T. Trippel, O. Weisse, W. Xu, P. Honeyman, K. Fu, "WALNUT: waging doubt on the integrity of MEMS accelerometers with acoustic injection attacks", IEEE EuroS&amp;P 2017.</li>
+<li>D. F. Kune et al., "Ghost Talk: mitigating EMI signal injection attacks against analog sensors", IEEE S&amp;P 2013.</li>
+<li>World Meteorological Organization, <i>Guide to Instruments and Methods of Observation</i> (WMO-No. 8).</li>
+<li>R. G. Allen, L. S. Pereira, D. Raes, M. Smith, <i>Crop evapotranspiration: guidelines for computing crop water requirements</i>, FAO Irrigation and Drainage Paper 56, 1998.</li>
+<li>E. S. Page, "Continuous inspection schemes", Biometrika 41, 1954 (CUSUM).</li>
+<li>H. B. Mann, "Nonparametric tests against trend", Econometrica 13, 1945; M. G. Kendall, <i>Rank Correlation Methods</i>, 1975.</li>
+<li>M. M. Breunig, H.-P. Kriegel, R. T. Ng, J. Sander, "LOF: identifying density-based local outliers", ACM SIGMOD 2000.</li>
+<li>D. J. Bernstein et al., "High-speed high-security signatures" (Ed25519), Journal of Cryptographic Engineering 2, 2012.</li>
+<li>NASA Langley Research Center, POWER Project, Daily API (power.larc.nasa.gov).</li>
+</ol>
+
+<h1 id="appA">Appendix A: parameters</h1>
+<table class=""><thead><tr><th>Stage</th><th>Parameters</th><th>File</th></tr></thead><tbody><tr><td>Split</td><td>train 2021-01-01 to 2023-12-31; test 2024-01-01 to 2024-12-31</td><td>config/split.yaml</td></tr><tr><td>Calibration</td><td>per season (DJF, MAM, JJA, SON); median offset, MAD spread × 1.4826; log ratio for wind and rain, pseudocount 0.1; rain dry-dry days missing (≤ 0.1 mm)</td><td>config/preparation.yaml</td></tr><tr><td>CUSUM</td><td>AR(1) whitening; slack k = 0.5 σ; threshold auto: ≤ 1 alarm / year on training; restart after alarm; episodes merged within 14 days</td><td>config/detector_s.yaml</td></tr><tr><td>Mahalanobis</td><td>robust centre and scale; shrinkage 0.10; χ² quantile 0.999, 4 degrees of freedom</td><td>config/detector_s.yaml</td></tr><tr><td>Replay matcher</td><td>7-day windows; lags 1–730 days; tolerance 0.05 σ</td><td>config/detector_s.yaml</td></tr><tr><td>Trend</td><td>150-day window; prewhitened; threshold max(Bonferroni z at α = 0.001, ≤ 1 alarm / year)</td><td>config/detector_s.yaml</td></tr><tr><td>Detector M</td><td>LOF (20 neighbours), contamination 0.01; thresholds 99th percentile per site and season</td><td>config/config_m.yaml</td></tr><tr><td>Fusion</td><td>logistic regression, C = 1, 7 features, persistence window 30 days</td><td>config/trust.yaml</td></tr><tr><td>Trust</td><td>fall rate 0.5, recovery rate 0.05; de-weight below the 5 % clean quantile, quarantine below the 0.5 % one</td><td>config/trust.yaml</td></tr><tr><td>Responses</td><td>implicated: 14-day mean residual beyond 1 σ; verification request at most every 14 days</td><td>config/trust.yaml</td></tr><tr><td>Product</td><td>30-day water balance; dry below the 30th, severe below the 10th percentile per site and month</td><td>config/trust.yaml</td></tr></tbody></table>
+</body></html>
