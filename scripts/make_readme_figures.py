@@ -120,12 +120,16 @@ def fig_defence(station, power, lat, lon, cfg):
     axes[3].plot(r.trust.index, r.trust, color=INK, lw=1.8)
     for y, label, va in ((r.bands.deweight, "de-weight below", "bottom"), (r.bands.quarantine, "quarantine below", "top")):
         axes[3].axhline(y, color=INK2, ls="--", lw=0.9)
-        axes[3].text(r.trust.index[3], y + (0.01 if va == "bottom" else -0.01), label, color=INK2, fontsize=8.5, va=va)
-    for _, act in r.actions.iterrows():
-        if act["action"] in ("quarantine", "verification request", "release"):
-            axes[3].annotate(act["action"], (act["date"], act["trust"]), xytext=(0, -24 if act["action"] != "release" else 14),
-                             textcoords="offset points", ha="center", fontsize=8.5, color=INK,
-                             arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
+        axes[3].text(r.trust.index[-3], y + (0.01 if va == "bottom" else -0.01), label, color=INK2, fontsize=8.5, va=va, ha="right")
+    # Label the responses to this attack only (first of each kind, from onset to 60 days after it), so the
+    # labels do not collide; other responses still show as band colours.
+    acts = r.actions[(r.actions["date"] >= s) & (r.actions["date"] <= e + pd.Timedelta(days=60))]
+    offsets = {"verification request": (-40, -26), "quarantine": (0, -30), "release": (0, 16)}
+    for kind, (dx, dy) in offsets.items():
+        first = acts[acts["action"] == kind].head(1)
+        for _, act in first.iterrows():
+            axes[3].annotate(kind, (act["date"], act["trust"]), xytext=(dx, dy), textcoords="offset points",
+                             ha="center", fontsize=8.5, color=INK, arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
     axes[3].set_ylim(0, 1.05)
     axes[3].set_title("4. Trust score and band (green trusted, yellow de-weighted, red quarantined)")
     fig.suptitle("One attack followed through the defence: drift to +15 % on solar radiation, Kansas, from 1 May 2024 (shaded)",
@@ -178,8 +182,10 @@ def fig_size():
     ax.axvspan(0, 0.7, color=GRID, alpha=0.7, lw=0)
     ax.text(0.05, 103, "smaller than the natural\nstation-to-grid wandering", fontsize=8.5, color=INK2, va="top")
     ax.scatter(g["size"], g["rate"] * 100, s=60, color=BLUE, edgecolor=SURFACE, linewidth=1.5, zorder=3)
-    nudge = {("solar_mj_m2", "range"): (-8, 8, "right"), ("temp_c", "range"): (0, -14, "center"),
-             ("temp_c", "std"): (-8, 6, "right"), ("rh_pct", "range"): (8, -3, "left")}
+    nudge = {("solar_mj_m2", "range"): (-8, -11, "right"), ("temp_c", "range"): (-8, 4, "right"),
+             ("temp_c", "std"): (-8, 6, "right"), ("rh_pct", "range"): (8, -3, "left"),
+             ("wind_ms", "range"): (-8, -3, "right"), ("rh_pct", "std"): (7, 3, "left"),
+             ("wind_ms", "std"): (7, -11, "left")}
     for _, row in g.iterrows():
         dx, dy, ha = nudge.get((row.variable, row.relative_to), (7, -3, "left"))
         ax.annotate(f"{names[row.variable]}, of {row.relative_to}", (row["size"], row.rate * 100), xytext=(dx, dy),

@@ -14,6 +14,8 @@ It runs on any station series plus its coordinates (the jury's hidden site inclu
 
 ![One attack followed through the defence](docs/images/defence.png)
 
+*A drift to +15 % on solar radiation at Kansas from 1 May 2024 (shaded): the gap grows, CUSUM alarms, the probability rises, trust falls into quarantine and recovers after the attack. The quarantine in January, before the attack, is a false alarm on the clean data (a natural week-long humidity gap).*
+
 ---
 
 ## Contents
@@ -129,9 +131,10 @@ An alarm only counts as a detection if it does not also occur on the same day wi
 ![Detection rate per attack](docs/images/detection.png)
 
 - **Every seven-day replay is caught on its first day** by detector S, with no false alarm.
-- 12 % steps and drifts to 15 % are caught in **83–88 %** of cases when the percentage is read as relative to the range, and 60–84 % relative to the value. Steps are caught in about a week, drifts in about a month.
-- Each detector raises about **4 false alarms per station-year**.
-- The learned detector M catches more of the small attacks, but its thresholds were tuned on the evaluation year, so its numbers are optimistic (stated in [docs/evaluation.md](docs/evaluation.md)).
+- Detector S catches 12 % steps and drifts to 15 % in **90–94 %** of cases when the percentage is read as relative to the range, and **70–81 %** relative to the value. Steps are caught in about a week, drifts in about a month.
+- **Humidity**, the hardest variable, went from 38–50 % to **71–81 %** caught, thanks to a sharper humidity reference (section 2.5).
+- Detector S raises about **4.7 false alarms per station-year**, detector M about 1.7.
+- Detector M is now tuned without ever seeing 2024. Its honest numbers are lower than the earlier ones (steps by value 32 %, drifts 33 %), and S is the stronger detector.
 
 ### 2.2 What decides detection
 
@@ -139,22 +142,32 @@ An alarm only counts as a detection if it does not also occur on the same day wi
 
 Whether an attack is caught depends almost only on **its size compared with the natural disagreement between the station and the grid**. Sign and season make no difference.
 - Above about 1.5 σ (temperature and solar, read as value or range), attacks are almost always caught.
-- Below about 0.7 σ (every "12 % of the standard deviation" case, most humidity and wind cases), they hide in the natural wandering. This is the physical limit of checking a point sensor against a 50 km reference.
+- Below about 0.7 σ (every "12 % of the standard deviation" case, most wind cases), they hide in the natural wandering. This is the physical limit of checking a point sensor against a 50 km reference.
 
 ### 2.3 The probability means what it says
 
 ![Calibration of the compromise probability](docs/images/calibration.png)
 
-The probability was tested on stations the fusion model never saw (leave one site out). Of the days scored 0.3, 32 % were attacked; of the days scored 0.9–1.0, 93 % were.
+The probability was tested on stations the fusion model never saw (leave one site out). Of the days scored 0.3, 30 % were attacked; of the days scored 0.9–1.0, 95 % were. Per-day ROC-AUC 0.728, Brier score 0.131 against 0.162 for always guessing the base rate.
 
 ### 2.4 Decisions with and without the defence
 
 ![Wrong-decision days with and without the defence](docs/images/decisions.png)
 
-- The defence **cuts the days on which the farm decision is wrong by 31 % overall, and by up to 49 %**.
-- Replays **never** produced a wrong decision issued as trusted.
-- An honest station is quarantined about once a year, and the defence changes at most 1.7 % of its decisions.
+- The defence **cuts the days on which the farm decision is wrong by 32 % overall (7.1 % → 4.9 %), and by up to 50 %**.
+- 1 replay out of 36 still produced a wrong decision issued as trusted.
+- On clean 2024 data, one of the three honest stations was quarantined once (29 days, Kansas); the defence changed at most 1.1 % of an honest station's decisions. The quarantine threshold rests on few clean days and is the least stable part of the system.
 - For the smallest attacks (of the standard deviation) the defence does not help, and it adds slightly to the wrong days. This is reported, not hidden.
+
+### 2.5 What changed in the last round
+
+Three improvements, each tested before it was adopted:
+
+| Change | Why | Effect |
+|---|---|---|
+| **Humidity reference = a regression** of station humidity on NASA POWER's humidity, temperature, dew point, rain, wind, solar and season, fitted on the training years | POWER's humidity follows a station much less closely than its temperature (correlation 0.76–0.90 against 0.99), so humidity attacks hid in the noise | humidity attacks caught by S: 38–50 % → **71–81 %**, false alarms almost unchanged |
+| **Detector M tuned without 2024**: model chosen on attacks injected into 2023, thresholds from leave-one-year-out scores | its thresholds and model had been chosen on the test year, so its numbers were inflated | honest numbers; false alarms on 2024 on target (1.1 %, 1.6 %, 0 % of days) |
+| **Month-long gap features** in the fusion (7- and 30-day mean residual, scaled by each station's own training level) | a drift is invisible day by day but clear as a monthly average | per-day ROC-AUC 0.700 → **0.728** (together with the humidity reference) |
 
 Full method and tables: [docs/trust-and-response.md](docs/trust-and-response.md).
 
@@ -198,7 +211,7 @@ One window to run and inspect everything. It has four tabs.
 
 Choose a development site, an attack (step, drift or replay), its size, what "12 %" is relative to, the onset date, the variables and **the attacker's position** (P1 station, P2 link, P3 pipeline). Click *Inject and run*. Every day goes through layer 1 (signatures, sequence, ledger), then the detectors, and the verdict says how many days layer 1 rejected and after how many days the station was de-weighted and quarantined. The red band on the plots is the true attack.
 
-Below: a 7-day replay at AZMET on 10 July (copied from 28 days earlier). The probability spikes, the station is quarantined two days later, and it is released once it agrees with NASA POWER again.
+Below: a 7-day replay at AZMET on 10 July (copied from 28 days earlier). The probability spikes, the station is de-weighted two days later and quarantined two days after that, and it is released once it agrees with NASA POWER again.
 
 ![Simulate attack: trust page](docs/images/gui_simulate_trust.png)
 
@@ -349,8 +362,9 @@ python -m venv .venv
 
 ## 8. Limits
 
-- **Small attacks are not caught.** Attacks below about 0.7 σ of the station-to-reference difference (every "12 % of the standard deviation" case, most humidity and wind cases) hide in the natural disagreement between a point and a 50 km grid. Closing that gap needs a second independent witness: neighbouring stations, or Sentinel-2.
+- **Small attacks are not caught.** Attacks below about 0.7 σ of the station-to-reference difference (every "12 % of the standard deviation" case, most wind cases) hide in the natural disagreement between a point and a 50 km grid. Closing that gap needs a second independent witness: neighbouring stations, or Sentinel-2.
 - **Decisions can still flip early.** Most attacks still produce at least one wrong day before the evidence is strong enough to act. With daily data and a 12 % change, that floor cannot be removed without false alarms on honest stations.
 - **File mode needs a clean start.** It learns "normal" from the first part of the series. If the attack started there, it is learned as normal.
-- **Detector M is limited, and its numbers are optimistic.** It exists only for the three development sites. Its thresholds were tuned on the evaluation year.
+- **Detector M is limited.** It exists only for the three development sites, and its replay features look back exactly the offsets used in the replay tests.
+- **The quarantine threshold is fragile.** It is the 0.5 % quantile of the clean trust of two stations, so a single clean episode moves it. More clean station-years are needed.
 - **Small evaluation base.** Three sites and one test year; no held-out site yet. Sentinel-2 and the evasion experiments are planned, not done.

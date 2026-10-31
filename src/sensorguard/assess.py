@@ -260,7 +260,7 @@ def assess(station: pd.DataFrame, reference: pd.DataFrame, lat: float, lon: floa
     saved = load_fusion()
     variant = "with_m" if m_flags is not None else "s_only"
     fm, bands = saved[variant]["model"], saved[variant]["bands"]
-    x = fusion.features(det.daily, det.params, m_flags, int(tcfg["fusion"]["persistence_days"]))
+    x = fusion.features(det.daily, det.params, m_flags, int(tcfg["fusion"]["persistence_days"]), prep.reference)
     p = fm.probability(x)
     trust = trust_score.trust_series(p, tcfg["trust"]["fall_rate"], tcfg["trust"]["recovery_rate"])
     band = trust_score.band_series(trust, bands)

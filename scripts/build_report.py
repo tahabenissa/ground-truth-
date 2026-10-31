@@ -150,7 +150,7 @@ def fig_roc():
 def fig_ablation():
     r = pd.read_csv(REP / "roc.csv")
     r = r.sort_values("roc_auc")
-    fig, ax = plt.subplots(figsize=(8.5, 3.2))
+    fig, ax = plt.subplots(figsize=(8.5, 3.6))
     y = np.arange(len(r))
     ax.barh(y, r["roc_auc"], color=[BLUE if v == "full fusion (S + M)" else "#9db9df" for v in r["variant"]], edgecolor=SURFACE, lw=2)
     for yi, v in zip(y, r["roc_auc"]):
@@ -320,6 +320,11 @@ def build(cfg) -> str:
     pert = pd.read_csv(REP / "perturbed_replay.csv")
     hw = json.loads((REP / "hardware.json").read_text(encoding="utf-8"))
     fusion_meta = json.loads((ROOT / "results/models_fusion/fusion.json").read_text(encoding="utf-8"))
+    gran = pd.read_csv(ROOT / "results/models_detector_m/threshold_granularity.csv").set_index("mode")
+    m_gran = ("Mean / worst false-alarm rate on a held-out training year: "
+              + "; ".join(f"{k} {gran.loc[k, 'mean_fpr'] * 100:.1f} % / {gran.loc[k, 'max_fpr'] * 100:.0f} %"
+                          for k in ("global", "site", "season"))
+              + f". <b>{gran.index[0]}</b> is used. The worst case shows how much one year can differ from the others.")
 
     warnings.filterwarnings("ignore")
     clean = clean_assessments(cfg)
@@ -347,10 +352,59 @@ def build(cfg) -> str:
     wd0, wd4 = tr_runs["wrong_days_c0"].mean(), tr_runs["wrong_days_c4"].mean()
     full = roc[roc.variant == "full fusion (S + M)"].iloc[0]
     s_only = roc[roc.variant == "S only"].iloc[0]
+    rel_tab = pd.read_csv(TRU / "reliability.csv", index_col=0)
+    _sr = pd.read_csv(STD / "runs.csv")
+    _steps = _sr[(_sr.detector == "S") & (_sr.attack == "step")]
+    _sign = _steps.groupby("sign").detected.mean()
+    _season = _steps.groupby(pd.to_datetime(_steps.onset).dt.month).detected.mean()
+    _size = _sr[(_sr.detector == "S") & (_sr.attack != "replay")].groupby(["variable", "relative_to"]).residual_shift_sd.apply(lambda v: v.abs().median())
+    _big = _size[_size >= 1.5]
+    _small = _size[_size < 1.0]
+    size_sentence = (
+        f"The sign of the attack (up {_sign.get(1, float('nan')) * 100:.0f} %, down {_sign.get(-1, float('nan')) * 100:.0f} % of steps) and the onset season "
+        f"({_season.min() * 100:.0f}–{_season.max() * 100:.0f} %) make little difference; the size relative to the natural disagreement explains almost "
+        f"everything. Attacks of {_big.min():.1f}–{_big.max():.1f} σ ("
+        + ", ".join(f"{VAR_NAMES[v]} of {r}" for v, r in _big.index)
+        + f") are almost always caught; those of {_small.min():.1f}–{_small.max():.1f} σ ("
+        + ", ".join(f"{VAR_NAMES[v]} of {r}" for v, r in _small.index)
+        + ") mostly hide. With the regression witness, humidity attacks of value or range are now "
+        + f"{_size.loc[('rh_pct', 'value')]:.1f}–{_size.loc[('rh_pct', 'range')]:.1f} σ.")
+    removed = roc[roc.variant.str.startswith("without")].sort_values("roc_auc")
+    worst = removed.iloc[0]
+    abl_sentence = (f"Removing the <b>{worst.variant[len('without '):]}</b> costs the most (AUC {full.roc_auc:.3f} → "
+                    f"{worst.roc_auc:.3f}, drift AUC {full.roc_auc_drift:.3f} → {worst.roc_auc_drift:.3f}).")
     ovd = dict(zip(ov["quantity"], zip(ov["value"], ov["unit"])))
     o = lambda q: f"{ovd[q][0]:g} {ovd[q][1]}"  # noqa: E731
     harmful = tr_runs[tr_runs.wrong_decision_c0]
     replay_harm = harmful[harmful.attack == "replay"]
+    replay_trusted = int(tr_runs[tr_runs.attack == "replay"].wrong_trusted_c4.sum())
+    std_runs = tr_runs[tr_runs.relative_to == "std"]
+    std0, std4 = std_runs.wrong_days_c0.mean(), std_runs.wrong_days_c4.mean()
+    if replay_trusted == 0:
+        replay_sentence = (f"No replay produced a wrong decision issued as trusted ({len(replay_harm)} replays changed "
+                           "the decision without defence).")
+    else:
+        replay_sentence = (f"{replay_trusted} of the {int((tr_runs.attack == 'replay').sum())} replays still produced a wrong "
+                           f"decision issued as trusted ({len(replay_harm)} replays changed the decision without defence): "
+                           "a replay is detected on day 1, but a station whose trust was already high can take a few days to "
+                           "fall below the de-weighting band.")
+    if std4 > std0:
+        std_sentence = (f"For the smallest attacks (\"of std\") the defence slightly increases wrong days ({std0 * 100:.1f} → "
+                        f"{std4 * 100:.1f} %): they are rarely detected, and partial de-weighting toward a reference that is "
+                        "itself off by about 1 σ can move a decision close to a level boundary. Reported, not tuned away.")
+    else:
+        std_sentence = (f"For the smallest attacks (\"of std\") the defence changes little ({std0 * 100:.1f} → "
+                        f"{std4 * 100:.1f} % wrong days): they are rarely detected.")
+    cl = tr_clean.set_index("site")
+    band_sentence = (
+        "The quarantine threshold of a held-out site is the 0.5 % quantile of the clean trust of the two other sites, so "
+        "it rests on about four days of clean data and moves with a single clean episode: here it is "
+        + ", ".join(f"{k} {v:.2f}" for k, v in cl["quarantine_below"].items())
+        + ". The false-quarantine cost on clean 2024 is "
+        + (" and ".join(f"one long natural disagreement at {k.upper() if k != 'kansas' else 'Kansas'} ({v:.0f} days)"
+                        for k, v in cl["quarantined_days_per_year"].items() if v > 0) or "nothing")
+        + ". The bands are the least stable part of the system and the first Phase 2 item: "
+        "more clean station-years to set them.")
 
     # ------------------------------------------------------------------ title, summary
     parts = [f"""
@@ -393,10 +447,10 @@ attacks on four variables, both signs, the three possible meanings of "12 %", an
 against {tr_scores[tr_scores.site == 'all'].brier_no_skill.iloc[0]:.3f} without skill). Security costs {o('record size, fixed part (header + signature)')} per
 record, {o('sign one record (station side)')} to sign and {o('verify one record (signature, certificate, sequence, chain)')} to verify on a laptop CPU.
 <b>The limit is physical and stated:</b> attacks smaller than about 0.7 standard deviations of the station-to-reference
-difference, which includes every "12 % of the standard deviation" case and most humidity and wind cases, hide in
+difference, which includes every "12 % of the standard deviation" case and most wind cases, hide in
 the natural disagreement between a point and a grid cell. Closing that gap needs a second independent witness
 (Sentinel-2, neighbouring stations), which is the Phase 2 plan.</p>
-{figure(img('defence.png'), 'Figure 1. One attack followed through the whole defence: a drift to +15 % on solar radiation at the Kansas station from 1 May 2024 (shaded). (1) the disagreement with NASA POWER grows; (2) the CUSUM accumulates it and alarms; (3) the fused compromise probability rises; (4) trust falls through the de-weighting band into quarantine and recovers after the attack.', '92%')}
+{figure(img('defence.png'), 'Figure 1. One attack followed through the whole defence: a drift to +15 % on solar radiation at the Kansas station from 1 May 2024 (shaded). (1) the disagreement with NASA POWER grows; (2) the CUSUM accumulates it and alarms; (3) the fused compromise probability rises; (4) trust falls through the de-weighting band into quarantine and recovers after the attack. The quarantine in January, months before the attack, is a false alarm on the clean data: a natural week-long humidity gap (section 6.7).', '92%')}
 
 <h2 style="page-break-before: always">Where each deliverable is answered</h2>
 {md_table([
@@ -701,6 +755,17 @@ gap_t      = log((station_t + 0.1) / (power_t + 0.1))             wind, rain (mu
 offset_s   = median(gap over the training days of season s)
 spread_s   = 1.4826 × median(|gap − offset_s|)                     (MAD, floor 0.01 or 0.001)
 residual_t = (gap_t − offset_s(t)) / spread_s(t)                   standardized residual, in σ</pre>
+<p><b>A sharper witness for humidity.</b> Humidity is local: NASA POWER's humidity follows the station far less closely
+(correlation 0.76–0.90) than its temperature (0.99), so a 12 % humidity attack was only 1–1.7 times the normal day-to-day
+disagreement, against 2.6–5.7 times for temperature. For humidity the witness is therefore not POWER's own value but a
+<b>ridge regression</b> of the station humidity on same-day POWER humidity, temperature, dew point (Magnus formula), log rain,
+wind, solar and the season (two harmonics, and humidity and temperature × the first harmonic), fitted on the clean
+training days only (α = 10, standardised inputs). The offset and spread above are then fitted on top of it. Only POWER
+values enter the regression, so an attack on the station cannot move its own witness, and a temperature attack does not
+leak into the humidity check. Tested out of sample before adoption (fit 2021–2022, measured on 2023), it raised the
+ratio of a month-long 12 % humidity shift to the natural month-long wandering from 2.0 to 3.1 (AZMET), 2.8 to 3.5 (FAWN)
+and 2.3 to 4.1 (Kansas). A dew-point comparison was tested too and rejected: it is worse at AZMET and mixes temperature
+attacks into humidity.</p>
 <p>Rain has a special rule: a day when both the station and POWER are dry (≤ 0.1 mm) gives no information, so its residual
 is missing rather than zero (40–70 % of days depending on the site). The "calibrated reference" used for substitution
 in quarantine is the inverse: POWER + offset (or the inverse log ratio). Day alignment: both sources are daily totals
@@ -741,7 +806,7 @@ estimate). Alarms closer than 14 days form one episode with an estimated onset, 
 and a type (drift if a Mann-Kendall trend from onset to end is significant at 5 %, otherwise step). The median absolute
 onset error is 2–6 days for steps.</p>
 <h2>4.7 Not yet implemented</h2>
-<p>Physical-consistency residuals between variables (for example humidity against temperature and dew point) and the
+<p>Physical-consistency residuals between variables (beyond the humidity witness of section 4.2) and the
 orbital-context residuals against Sentinel-2 L2A indicators (cloud, vegetation and moisture indices around the site) are
 specified but not implemented in Phase 1. They are the two additional witnesses that would address the small-attack
 limit of section 6.3.</p>
@@ -781,17 +846,29 @@ is undefined on dry days).</p>
 <p>A one-class model trained on clean windows only. Features per day (all causal): for each reference and temporal
 residual, its level, 1-day difference, 7- and 30-day means, 7-day standard deviation and slope, 30-day sum; plus the 7-day
 correlation of station and POWER day-to-day changes, the 7-day replay distances at offsets 7, 28 and 364 days, and simple
-QC flags, with explicit missing-value indicators. Six PyOD models were trained (Isolation Forest, ECOD, COPOD, HBOS, KNN,
-LOF); <b>LOF</b> ranked first on the validation attacks (mean ROC-AUC 0.73 against 0.55–0.71). Its thresholds are the
-99th percentile of clean scores per site and season.</p>
-<div class="box warn"><b>Caveat on M.</b> M's thresholds were set on the clean 2024 data and its model was chosen on the
-2024 attacks, the same year it is evaluated on, and its replay features look back exactly the offsets used in the
-replay scenarios. Its numbers are therefore optimistic. Detector S uses 2021–2023 only. The fair fix (thresholds by
-leaving one training year out) is listed for Phase 2.</div>
+QC flags, with explicit missing-value indicators. Everything is decided inside the training years; <b>2024 is never seen by M before the evaluation.</b></p>
+<ul>
+<li><b>Model type.</b> Six PyOD models (Isolation Forest, ECOD, COPOD, HBOS, KNN, LOF) are fitted on the clean windows of
+2021–2022 and compared on 129 attacks injected into 2023 (12 % steps and 15 % drifts on every variable, of std and of
+range, up and down, and three replays per site). <b>LOF</b> ranked first (mean ROC-AUC 0.65 against 0.49–0.64).</li>
+<li><b>Thresholds, leaving one year out.</b> LOF is fitted on two training years and scores the third, three times, so
+every clean training day gets an out-of-sample score; the threshold is the 99th percentile of those scores. A first
+version set the thresholds from 2023 alone, per site and season: it flagged 6 % of FAWN's 2021 days, because the
+residuals wander from year to year and a percentile from about 90 days rests on one or two extreme values.</li>
+<li><b>Granularity.</b> Global, per site, or per site and season: chosen by which keeps the false-alarm rate nearest 1 %
+on a held-out training year. {m_gran}</li>
+<li><b>Final model:</b> LOF fitted on every clean 2021–2023 window.</li>
+</ul>
+<div class="box warn"><b>Remaining caveat on M.</b> Its replay features look back 7, 28 and 364 days, which include the
+offsets used in the replay scenarios, so its replay result is somewhat favourable. It exists only for the three
+development sites (its calibration is per site); any other station uses the S-only fusion.</div>
 <h2>5.3 Fusion: a calibrated compromise probability</h2>
-<p>The daily outputs of S and M become seven features: <code>cusum_ratio</code> (statistic / threshold),
+<p>The daily outputs of S and M become nine features: <code>cusum_ratio</code> (statistic / threshold),
 <code>cusum_recent</code> (alarms in the last 30 days), <code>maha_log</code> = log(1 + d²/threshold),
-<code>replay_log</code> = log(tolerance / copy distance), <code>trend_ratio</code>, <code>m_flag</code> and
+<code>replay_log</code> = log(tolerance / copy distance), <code>trend_ratio</code>, <code>gap7</code> and
+<code>gap30</code> (the largest absolute 7- and 30-day mean of the standardized residual over temperature, humidity,
+wind and solar, divided by the same station's 95th percentile of that quantity on its training years: a drift is
+invisible day by day but clear as a month-long average), <code>m_flag</code> and
 <code>m_recent</code>. A logistic regression, p = σ(β₀ + Σ βᵢ xᵢ), is fitted by maximum likelihood on labelled runs
 (attacked days 1, all others 0). <b>Leave one site out:</b> the model applied at a site is fitted on the attacked and clean
 runs of the two other sites only, as the hidden test site will be.</p>
@@ -799,13 +876,15 @@ runs of the two other sites only, as the hidden test site will be.</p>
 <p>The coefficients are stable across the three fits and readable: a lasting CUSUM offset, an unusual day and an M alarm all
 raise the probability; the trend feature gets a negative weight, because once CUSUM is known a high trend score mostly marks
 natural wandering.</p>
-{figure(img('calibration.png'), f"Figure 5. Reliability of the compromise probability on the held-out sites (277,794 days): of the days scored near 0.3, 32 % were attacked; of those scored 0.9–1.0, 93 %. Brier score {tr_scores[tr_scores.site == 'all'].brier.iloc[0]:.3f} against {tr_scores[tr_scores.site == 'all'].brier_no_skill.iloc[0]:.3f} for always predicting the base rate.", '48%')}
+{figure(img('calibration.png'), f"Figure 5. Reliability of the compromise probability on the held-out sites ({int(rel_tab['days'].sum()):,} days): of the days scored 0.3–0.4, {rel_tab.loc['0.3-0.4', 'attacked_share'] * 100:.0f} % were attacked; of those scored 0.9–1.0, {rel_tab.loc['0.9-1.0', 'attacked_share'] * 100:.0f} %. Brier score {tr_scores[tr_scores.site == 'all'].brier.iloc[0]:.3f} against {tr_scores[tr_scores.site == 'all'].brier_no_skill.iloc[0]:.3f} for always predicting the base rate.", '48%')}
 <p>The probability is relative to the share of attacked days in the evaluation runs ({fusion_meta['attacked_share'] * 100:.0f} %); a deployment
 with rarer attacks shifts it by Bayes' rule on the odds, which the code provides.</p>
 <h2>5.4 Training protocol</h2>
 {md_table([
  ["Calibration, AR models, CUSUM / trend / Mahalanobis thresholds, replay history", "clean 2021–2023 of each site", "never sees 2024 or any attack"],
- ["Detector M model and features", "clean 2021–2023 windows of the three sites", "thresholds on clean 2024 (caveat above)"],
+ ["Detector M model type", "fitted on clean 2021–2022, compared on attacks injected in 2023", "LOF chosen"],
+ ["Detector M thresholds and final model", "clean 2021–2023, leave one year out; final fit on all three years", "never sees 2024"],
+ ["Humidity witness regression", "clean 2021–2023 of each site, POWER inputs only", "part of the calibration"],
  ["Fusion and trust bands (evaluation)", "attacked + clean runs of the two other sites", "leave one site out"],
  ["Fusion and trust bands (deployment, new data)", "all three sites, frozen", "S-only variant for stations without M"],
  ["Every reported number", "2024, held-out site where relevant", "attacks only ever in 2024 (checked by the runner)"],
@@ -815,13 +894,16 @@ with rarer attacks shifts it by Bayes' rule on the odds, which the code provides
 {table(roc_tab, cls="num", fmt={c: (lambda v: f'{v:.3f}') for c in roc_tab.columns if c != 'Fusion variant'})}
 <h2>5.6 Ablation: which evidence matters</h2>
 {figure(f_abl, 'Figure 7. Per-day ROC-AUC on the held-out site with groups of evidence removed.')}
-<p><b>Reading the ablation.</b> Removing the CUSUM evidence costs the most (AUC {full.roc_auc:.3f} → {roc[roc.variant == 'without CUSUM'].roc_auc.iloc[0]:.3f}, and the drift AUC
-{full.roc_auc_drift:.3f} → {roc[roc.variant == 'without CUSUM'].roc_auc_drift.iloc[0]:.3f}): accumulating disagreement over days is the core of the detection. CUSUM alone already reaches
-{roc[roc.variant == 'CUSUM only'].roc_auc.iloc[0]:.3f}; detector M adds a little on top of S ({s_only.roc_auc:.3f} → {full.roc_auc:.3f}, TPR at 1 % FPR {s_only.tpr_at_1pct_fpr * 100:.0f} → {full.tpr_at_1pct_fpr * 100:.0f} %).
+<p><b>Reading the ablation.</b> {abl_sentence} Accumulating disagreement over days is the core of the detection, and it now
+enters twice: through CUSUM and through the month-long gap features, so removing either one alone costs little (without
+CUSUM {roc[roc.variant == 'without CUSUM'].roc_auc.iloc[0]:.3f}), while CUSUM alone already reaches {roc[roc.variant == 'CUSUM only'].roc_auc.iloc[0]:.3f}. CUSUM stays in the system for
+what the AUC does not measure: it dates the onset, names the variable and the direction, and drives the alert.
+Detector M adds a little on top of S ({s_only.roc_auc:.3f} → {full.roc_auc:.3f}, TPR at 1 % FPR {s_only.tpr_at_1pct_fpr * 100:.0f} → {full.tpr_at_1pct_fpr * 100:.0f} %); alone,
+tuned without 2024, it reaches only {roc[roc.variant == 'M only'].roc_auc.iloc[0]:.3f}.
 Removing the replay matcher's feature does <i>not</i> lower the per-day AUC, even for replays: a replayed week also disagrees
-with NASA POWER, so CUSUM and Mahalanobis carry most of that evidence. The replay matcher's value is elsewhere: it names the
+with NASA POWER, so the other evidence carries most of it. The replay matcher's value is elsewhere: it names the
 attack, dates it to the day, and has zero false alarms (section 6.2), which is what an operator and the alert need. The
-per-day ceiling of about 0.70 is set by the many attacks smaller than the natural disagreement (section 6.3), not by the
+per-day ceiling of about {full.roc_auc:.2f} is set by the many attacks smaller than the natural disagreement (section 6.3), not by the
 fusion. Sentinel-2 cannot be ablated because it is not yet computed; that is the Phase 2 ablation.</p>
 <h2>5.7 Latency and memory of the detector itself</h2>
 <p>The whole defence (calibration fit, detectors, fusion, responses, product) runs on four years of daily data for one
@@ -897,9 +979,7 @@ Rates carry 95 % Wilson intervals.</p>
 <h2>6.3 What decides detection</h2>
 {table(var_tab, cls="num", fmt={c: pct for c in var_tab.columns if c != 'Variable (detector S)'})}
 {figure(img('size.png'), 'Figure 10. Steps detected against their size in standard deviations of the station-minus-reference difference. Above about 1.5 σ attacks are almost always caught; below about 0.7 σ they hide in the natural wandering of figure 3.', '88%')}
-<p>The sign of the attack (up 60 %, down 60 % of steps) and the onset season (56–64 %) make no difference; the size relative
-to the natural disagreement explains almost everything. Temperature and solar attacks read as value or range are 1.6–3 σ;
-humidity and wind attacks and every "of std" attack are 0.3–1 σ.</p>
+<p>{size_sentence}</p>
 <h2>6.4 False alarms, including genuine extreme weather</h2>
 {table(fa_tab.rename(columns={"detector": "Alarm events per year, clean 2024"}), cls="num", fmt={c: (lambda v: f'{v:.1f}') for c in ('azmet', 'fawn', 'kansas')})}
 <p>The combined detector S raises {s_fa:.1f} alarm events per station-year ({fa[fa.detector == 'S'].false_alarm_day_share.mean() * 100:.1f} % of days); the replay matcher none.
@@ -965,7 +1045,8 @@ the water balance by itself.</p>
 {md_table(resp_rows, ["Attack", "De-weighted (95 % CI)", "median days", "Quarantined + alert", "median days", "mean weight in attack"], "num")}
 <p><b>Cost on honest stations</b> (clean 2024 of each held-out site):</p>
 {table(clean_tab, cls="num", fmt={"de-weighted days": pct, "decision days changed by the defence": lambda v: f"{v * 100:.1f} %", "quarantine days / yr": lambda v: f"{v:.0f}", "quarantines / yr": lambda v: f"{v:.0f}", "verification requests / yr": lambda v: f"{v:.0f}"})}
-{figure(img('gui_simulate_trust.png'), 'Figure 15. The operator view (control room, Simulate attack): a seven-day replay at AZMET from 10 July 2024 (red band). The probability spikes, the station is quarantined two days later with an alert naming the replay, and released once it agrees with NASA POWER again.')}
+<p>{band_sentence}</p>
+{figure(img('gui_simulate_trust.png'), 'Figure 15. The operator view (control room, Simulate attack): a seven-day replay at AZMET from 10 July 2024 (red band). The probability spikes, the station is de-weighted two days later and quarantined two days after that, and released once it agrees with NASA POWER again.')}
 <h2>6.8 Decisions with and without the defence</h2>
 <p>Every series is turned into the decision it would drive: ET0 by FAO-56 Penman-Monteith from temperature, humidity, wind
 and solar radiation; the 30-day water balance B = Σ (rain − ET0); and a level per site and month from the clean training
@@ -977,11 +1058,8 @@ changes nothing, so C2 = C0.</p>
 {md_table(dec_rows, ["Attack", "wrong days, no defence (C0)", "with the defence (C4)", "change", "attacks that changed the decision", "of those, wrong and issued as TRUSTED"], "num")}
 <p>Overall the defence cuts wrong-decision days from {wd0 * 100:.1f} % to {wd4 * 100:.1f} % ({(1 - wd4 / wd0) * 100:.0f} %). The more important effect is that
 wrong decisions stop being <b>silent</b>: without the defence every wrong decision is issued as if sound; with it, a decision
-is TRUSTED only if the station was trusted over its whole 30-day window, otherwise DEGRADED (pending verification). No
-replay produced a wrong decision issued as trusted ({len(replay_harm)} replays changed the decision without defence). For the
-smallest attacks ("of std") the defence slightly increases wrong days (2.4 → 3.1 %): they are rarely detected, and partial
-de-weighting toward a reference that is itself off by about 1 σ can move a decision close to a level boundary. Reported,
-not tuned away.</p>
+is TRUSTED only if the station was trusted over its whole 30-day window, otherwise DEGRADED (pending verification).
+{replay_sentence} {std_sentence}</p>
 <h2>6.9 Blind rehearsal</h2>
 <p>Not performed in Phase 1: it needs one person to inject at a site and interval the others do not know, and the final
 work was done by one person. The file-mode tool (section 8) is built for it and it is the first Phase 2 rehearsal.</p>
@@ -1052,13 +1130,13 @@ with a verdict), <i>Experiments</i> (the commands above with a live log and thei
 <h1 id="s10">10. Limitations and Phase 2 plan</h1>
 <ul>
 <li><b>Small attacks are not caught.</b> Below about 0.7 σ of the station-to-reference difference (every "12 % of std" case,
-most humidity and wind cases). <i>Plan:</i> a second independent witness: Sentinel-2 L2A indicators (an arbiter when station
+most wind cases). <i>Plan:</i> a second independent witness: Sentinel-2 L2A indicators (an arbiter when station
 and reference disagree) and neighbouring stations; physical-consistency residuals between variables.</li>
 <li><b>Decisions can still flip early,</b> before the evidence is strong enough to act; with daily data and a 12 % change this
 floor cannot be removed without false alarms on honest stations. <i>Plan:</i> margin-to-harm analysis per decision level.</li>
 <li><b>Extreme weather</b> is flagged somewhat more often than ordinary days. <i>Plan:</i> regime-dependent spreads.</li>
-<li><b>Detector M is optimistic and site-bound.</b> <i>Plan:</i> thresholds by leaving one training year out; features
-independent of the replay offsets.</li>
+<li><b>Detector M is site-bound,</b> and its replay features include the scenario offsets. <i>Plan:</i> a site-independent
+calibration; replay features independent of the offsets.</li>
 <li><b>Small evaluation base:</b> three sites, one test year, no held-out site, no blind rehearsal. <i>Plan:</i> two held-out sites
 and a blind rehearsal with the file-mode tool.</li>
 <li><b>File mode needs a clean start</b> (baseline poisoning, E7). <i>Plan:</i> cold-start calibration from NASA POWER climatology
@@ -1090,7 +1168,9 @@ and the training years of neighbouring stations.</li>
  ["Replay matcher", "7-day windows; lags 1–730 days; tolerance 0.05 σ", "config/detector_s.yaml"],
  ["Trend", "150-day window; prewhitened; threshold max(Bonferroni z at α = 0.001, ≤ 1 alarm / year)", "config/detector_s.yaml"],
  ["Detector M", "LOF (20 neighbours), contamination 0.01; thresholds 99th percentile per site and season", "config/config_m.yaml"],
- ["Fusion", "logistic regression, C = 1, 7 features, persistence window 30 days", "config/trust.yaml"],
+ ["Fusion", "logistic regression, C = 1, 9 features, persistence window 30 days", "config/trust.yaml"],
+ ["Humidity witness", "ridge regression on 15 POWER features, α = 10", "config/preparation.yaml"],
+ ["Detector M", "LOF (20 neighbours); 99th percentile of leave-one-year-out scores, granularity chosen on held-out years", "config/config_m.yaml"],
  ["Trust", "fall rate 0.5, recovery rate 0.05; de-weight below the 5 % clean quantile, quarantine below the 0.5 % one", "config/trust.yaml"],
  ["Responses", "implicated: 14-day mean residual beyond 1 σ; verification request at most every 14 days", "config/trust.yaml"],
  ["Product", "30-day water balance; dry below the 30th, severe below the 10th percentile per site and month", "config/trust.yaml"],

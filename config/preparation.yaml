@@ -19,6 +19,9 @@ variables:
     transform: difference
     spread_floor: 0.01
     temporal_enabled: true
+    # Witness = ridge regression of station humidity on POWER humidity,
+    # temperature, dew point, rain, wind, solar and season (train dates only).
+    reference_model: regression
   wind_ms:
     transform: log_ratio
     spread_floor: 0.001
@@ -33,6 +36,7 @@ variables:
     temporal_enabled: true
 
 log_ratio_pseudocount: 0.1
+witness_ridge_alpha: 10.0
 rainy_day_threshold_mm: 0.1
 mad_scale: 1.4826
 effect_size_percent: 12

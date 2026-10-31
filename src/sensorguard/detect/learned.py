@@ -4,13 +4,26 @@ The model follows the SensorGuard architecture:
 - fit calibration and temporal baselines on clean training years only;
 - build features from station-vs-POWER and temporal residuals;
 - fit candidate PyOD models on clean windows only;
-- compare them on held-out, labelled Step/Drift/Replay attack scenarios;
-- set operating thresholds from clean validation scores, per site and season
-  (target 1% FPR), with a global fallback.
+- choose the model type on labelled Step/Drift/Replay attacks injected in a
+  TUNING year (2023), with the candidates fitted on 2021-2022;
+- set the operating thresholds (target 1% FPR) from leave-one-year-out scores:
+  the chosen model is fitted on two training years and scores the third, three
+  times, so every clean training day gets an out-of-sample score;
+- choose the threshold granularity (global, per site or per site and season)
+  by which one keeps the false-alarm rate nearest 1% on a held-out training
+  year;
+- fit the final model on all clean training windows (2021-2023).
 
-Attack samples are NEVER used to fit the one-class model. They are used only
-for model selection/evaluation. The supervised Random Forest remains a
-separate upper-bound experiment.
+2024 is never touched here: it is scored once, by the evaluation.
+
+Why leave one year out: a threshold set from a single year does not transfer
+to another year.  Fitted on 2021-2022 with thresholds from 2023, LOF flagged 6%
+of FAWN's 2021 days (target 1%): the residuals wander from year to year, and a
+99th percentile per site and season rests on about 90 days, so on one or two
+extreme values.  Pooling three out-of-sample years covers that wandering.
+
+Attack samples are NEVER used to fit the one-class model. The supervised
+Random Forest remains a separate upper-bound experiment.
 """
 from __future__ import annotations
 
@@ -227,7 +240,7 @@ def _models(contamination=0.01, random_state=42):
 
 
 def _attack_cases(station, site, attack_cfg):
-    """Generate labelled official attack cases on the held-out validation year."""
+    """Generate labelled official attack cases on the tuning year."""
     from sensorguard.pipeline import AttackSpec, inject
 
     onset = str(attack_cfg["onset"])
@@ -258,7 +271,7 @@ def _attack_cases(station, site, attack_cfg):
                 )
                 cases.append((f"{site}_drift_{variable}_{relative_to}_{sign}", inject(station, drift_spec)))
 
-    replay_onset = str(attack_cfg.get("replay_onset", "2024-04-01"))
+    replay_onset = str(attack_cfg.get("replay_onset", "2023-04-01"))
     for offset in attack_cfg["replay_offsets_days"]:
         spec = AttackSpec(
             attack="replay",
@@ -297,19 +310,30 @@ def train_detector_m(config_path=None):
     threshold_quantile = float(detector_cfg.get("clean_threshold_quantile", 0.99))
     threshold_mode = str(detector_cfg.get("threshold_mode", "season"))
     min_season_samples = int(detector_cfg.get("min_season_samples", 20))
-    if threshold_mode not in {"global", "site", "season"}:
-        raise ValueError("threshold_mode must be global, site or season.")
+    if threshold_mode not in {"global", "site", "season", "auto"}:
+        raise ValueError("threshold_mode must be global, site, season or auto.")
     if not 0.5 < threshold_quantile < 1.0:
         raise ValueError("clean_threshold_quantile doit être entre 0.5 et 1.0.")
 
+    # The calibration (preparation) uses every training year, like detector S.
+    # The models are fitted on the first years only, and the last training year
+    # is kept aside to choose the model and its thresholds, so the test year
+    # (split["validation_*"], 2024) is never seen before the evaluation.
     train_start = pd.Timestamp(split["train_start"])
     train_end = pd.Timestamp(split["train_end"])
-    validation_start = pd.Timestamp(split["validation_start"])
-    validation_end = pd.Timestamp(split["validation_end"])
+    tuning = cfg.get("tuning", {})
+    fit_end = pd.Timestamp(tuning.get("fit_end", "2022-12-31"))
+    validation_start = pd.Timestamp(tuning.get("start", "2023-01-01"))
+    validation_end = pd.Timestamp(tuning.get("end", "2023-12-31"))
+    if not (train_start < fit_end < validation_start <= validation_end <= train_end):
+        raise ValueError("tuning must lie inside the training years: fit_end < start <= end <= train_end")
+    if pd.Timestamp(cfg["attack_validation"]["onset"]) < validation_start:
+        raise ValueError("attack_validation.onset must be inside the tuning year")
 
     training_frames = []
     validation_frames = []
     validation_frames_by_site = {}
+    all_clean_by_site = {}
     clean_preparations = {}
     validation_sites = {}
 
@@ -322,19 +346,20 @@ def train_detector_m(config_path=None):
         residuals = _make_residuals(station, power, preparation, prep_cfg)
         features = build_window_features(residuals, station, power, context_scales)
 
-        train_mask = (features.index >= train_start) & (features.index <= train_end)
+        train_mask = (features.index >= train_start) & (features.index <= fit_end)
         validation_mask = (features.index >= validation_start) & (features.index <= validation_end)
         training_frames.append(features.loc[train_mask])
         validation_frames.append(features.loc[validation_mask])
         validation_frames_by_site[site] = features.loc[validation_mask]
+        all_clean_by_site[site] = features.loc[(features.index >= train_start) & (features.index <= train_end)]
         validation_sites[site] = {
             "station": station,
             "power": power,
             "validation_mask": validation_mask,
         }
         print(
-            f"[DATA] {site}: {int(train_mask.sum())} fenêtres propres train, "
-            f"{int(validation_mask.sum())} fenêtres propres validation"
+            f"[DATA] {site}: {int(train_mask.sum())} clean fit windows, "
+            f"{int(validation_mask.sum())} clean tuning windows"
         )
 
     X_train_df = pd.concat(training_frames, axis=0).sort_index()
@@ -438,7 +463,7 @@ def train_detector_m(config_path=None):
         }, get
 
     for name, model in candidate_models.items():
-        model.fit(X_train)  # exclusivement les fenǦtres propres 2021-2023
+        model.fit(X_train)  # clean fit windows only (2021-2022)
         clean_scores = clean_scores_for_model(model)
         thresholds, get_threshold = thresholds_for_model(clean_scores)
         clean_thresholds = np.array([
@@ -515,18 +540,74 @@ def train_detector_m(config_path=None):
     )
 
     chosen_name = str(comparison.iloc[0]["model"])
-    chosen_thresholds = model_thresholds[chosen_name]
-    best_model = fitted_models[chosen_name]
 
-    # Save the exact train-only preparation and model used for the honest
-    # held-out 2024 evaluation. Do not refit on validation attacks or validation data.
+    # Thresholds from leave-one-year-out scores, final model on every training year.
+    years = sorted({d.year for frame in all_clean_by_site.values() for d in frame.index})
+    oos = []
+    for held in years:
+        fit_parts = [f.loc[f.index.year != held, feature_names] for f in all_clean_by_site.values()]
+        fold_scaler = RobustScaler().fit(pd.concat(fit_parts).to_numpy(dtype=float))
+        fold_model = _models(contamination, seed)[chosen_name]
+        fold_model.fit(fold_scaler.transform(pd.concat(fit_parts).to_numpy(dtype=float)))
+        for site, frame in all_clean_by_site.items():
+            part = frame.loc[frame.index.year == held, feature_names]
+            oos.append(pd.DataFrame({
+                "site": site, "year": held,
+                "season": season_labels(part.index, prep_cfg["season_definition"]).to_numpy(),
+                "score": np.asarray(fold_model.decision_function(
+                    fold_scaler.transform(part.to_numpy(dtype=float)))).reshape(-1),
+            }))
+    oos = pd.concat(oos, ignore_index=True)
+
+    def thresholds_from(frame, mode):
+        g = float(np.quantile(frame["score"], threshold_quantile))
+        site_t = frame.groupby("site")["score"].quantile(threshold_quantile).to_dict()
+        counts = frame.groupby(["site", "season"])["score"].size()
+        season_t = {k: v for k, v in frame.groupby(["site", "season"])["score"].quantile(threshold_quantile).items()
+                    if counts[k] >= min_season_samples}
+        return {"global": g, "site": site_t, "season": season_t, "mode": mode, "quantile": threshold_quantile}
+
+    def day_thresholds(t, frame):
+        if t["mode"] == "global":
+            return np.full(len(frame), t["global"])
+        site_level = frame["site"].map(t["site"]).fillna(t["global"])
+        if t["mode"] == "site":
+            return site_level.to_numpy()
+        keys = list(zip(frame["site"], frame["season"]))
+        return np.array([t["season"].get(k, s_) for k, s_ in zip(keys, site_level)])
+
+    # Granularity: thresholds from two years, false-alarm rate on the third.
+    granularity = []
+    for mode in ("global", "site", "season"):
+        rates = []
+        for held in years:
+            t = thresholds_from(oos[oos.year != held], mode)
+            test = oos[oos.year == held]
+            for site in test["site"].unique():
+                g = test[test["site"] == site]
+                rates.append(float((g["score"].to_numpy() > day_thresholds(t, g)).mean()))
+        granularity.append({"mode": mode, "mean_fpr": float(np.mean(rates)), "max_fpr": float(np.max(rates)),
+                            "error": float(np.mean(np.abs(np.asarray(rates) - (1 - threshold_quantile))))})
+    granularity = pd.DataFrame(granularity).sort_values("error").reset_index(drop=True)
+    granularity.to_csv(model_dir / "threshold_granularity.csv", index=False)
+    chosen_mode = threshold_mode if threshold_mode != "auto" else str(granularity.iloc[0]["mode"])
+    chosen_thresholds = thresholds_from(oos, chosen_mode)
+    print("[THRESHOLDS] leave-one-year-out false-alarm rate per site and held-out year:")
+    print(granularity.to_string(index=False))
+    print(f"[THRESHOLDS] granularity used: {chosen_mode}")
+
+    all_clean = pd.concat([f[feature_names] for f in all_clean_by_site.values()]).to_numpy(dtype=float)
+    scaler = RobustScaler().fit(all_clean)
+    best_model = _models(contamination, seed)[chosen_name]
+    best_model.fit(scaler.transform(all_clean))
+    X_train = all_clean
+
     joblib.dump(best_model, model_dir / "best_model_m.pkl")
     joblib.dump(scaler, model_dir / "scaler_m.pkl")
     joblib.dump(feature_names, model_dir / "features_m.pkl")
     joblib.dump(clean_preparations, model_dir / "preparation_m.pkl")
     joblib.dump(chosen_thresholds["global"], model_dir / "threshold_m.pkl")
     joblib.dump(chosen_thresholds, model_dir / "thresholds_m.pkl")
-    joblib.dump(fitted_models, model_dir / "candidate_models_m.pkl")
 
     print(f"[OK] Modèle sélectionné sur les attaques officielles : {chosen_name}")
     print(f"[OK] Modèle entraîné sur {len(X_train)} fenêtres propres uniquement.")

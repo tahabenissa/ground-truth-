@@ -15,6 +15,17 @@ Features for each day (all causal: they use that day and earlier days only):
     trend_ratio      trend |z| / its threshold
     m_flag           detector M alarm today
     m_recent         detector M alarms in the last N days
+    gap7, gap30      largest |7-day| and |30-day| mean of the standardised
+                     station-minus-witness residual over the variables (rain
+                     left out: too noisy), divided by that station's own 95th
+                     percentile of the same quantity on the days before the
+                     scored period (its training years).  A drift is invisible
+                     day by day but clear as a month-long average; these give
+                     the fusion that average directly.  The per-station scale
+                     matters: month-long gaps are naturally larger at some
+                     stations (FAWN: 1.68 sigma at the 95th percentile, against
+                     about 1.03 at AZMET and Kansas), and without it the
+                     feature quarantined 47 clean FAWN days in 2024.
 
 A logistic regression maps the features to the probability that the day is
 attacked.  It is fitted on labelled runs (attacked days = 1, every other day =
@@ -38,12 +49,39 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, roc_auc_score
 
-FEATURES = ["cusum_ratio", "cusum_recent", "maha_log", "replay_log", "trend_ratio", "m_flag", "m_recent"]
+FEATURES = ["cusum_ratio", "cusum_recent", "maha_log", "replay_log", "trend_ratio", "gap7", "gap30",
+            "m_flag", "m_recent"]
+GAP_EXCLUDED = ("precip_mm",)
+
+
+def rolling_gaps(residuals: pd.DataFrame | None, index: pd.DatetimeIndex,
+                 scale_before: pd.Timestamp | None = None, quantile: float = 0.95,
+                 minimum_days: int = 180) -> pd.DataFrame:
+    """gap7 / gap30: largest absolute rolling mean residual across the variables (causal).
+
+    With ``scale_before``, each is divided by its ``quantile`` over the residual
+    days strictly before that date (the training years), so 1 means "as large
+    as this station's 95th percentile on clean training data".
+    """
+    out = pd.DataFrame(0.0, index=index, columns=["gap7", "gap30"])
+    if residuals is None:
+        return out
+    r = residuals[[c for c in residuals.columns if c not in GAP_EXCLUDED]].astype(float)
+    for name, days, need in (("gap7", 7, 5), ("gap30", 30, 20)):
+        gap = r.rolling(days, min_periods=need).mean().abs().max(axis=1)
+        scale = 1.0
+        if scale_before is not None:
+            history = gap.loc[gap.index < pd.Timestamp(scale_before)].dropna()
+            if len(history) >= minimum_days:
+                scale = max(float(history.quantile(quantile)), 1e-6)
+        out[name] = (gap / scale).reindex(index).clip(0, 5)
+    return out.fillna(0.0)
 
 
 def features(daily: pd.DataFrame, params: dict[str, Any], m_flags: pd.Series | None,
-             persistence_days: int = 30) -> pd.DataFrame:
-    """Daily features from a detector S result (``DetectorSResult.daily`` and ``.params``) and M flags."""
+             persistence_days: int = 30, residuals: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Daily features from a detector S result (``DetectorSResult.daily`` and ``.params``), M flags
+    and the standardised reference residuals the detectors were run on."""
     p = params
     out = pd.DataFrame(index=daily.index)
     out["cusum_ratio"] = (daily["cusum_score"] / p["cusum"]["threshold"]).clip(0, 3)
@@ -52,6 +90,7 @@ def features(daily: pd.DataFrame, params: dict[str, Any], m_flags: pd.Series | N
     dist = daily["replay_score"].clip(lower=1e-3)
     out["replay_log"] = np.log(p["replay"]["threshold"] / dist).clip(-5, 5)
     out["trend_ratio"] = (daily["trend_score"] / p["trend"]["threshold"]).clip(0, 3)
+    out[["gap7", "gap30"]] = rolling_gaps(residuals, daily.index, scale_before=daily.index.min())
     if m_flags is None:
         m_flags = pd.Series(0, index=daily.index)
     m = m_flags.reindex(daily.index).fillna(0).astype(float)
