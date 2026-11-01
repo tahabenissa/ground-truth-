@@ -95,7 +95,7 @@ Detection rates come with a 95 % Wilson interval (`metrics.wilson`). It stays in
 
 ## 4. Limits to state in the report
 
-- **Detector M no longer sees 2024 (fixed).** A first version set M's thresholds on clean 2024 and chose its model on the 2024 attacks, so its numbers were inflated. Now the model type is chosen on attacks injected into 2023 (candidates fitted on 2021–2022), the thresholds are the 99th percentile of leave-one-year-out scores on 2021–2023, and the threshold granularity (global, per site, per site and season) is the one that keeps the false-alarm rate nearest 1 % on a held-out training year (global won). The final model is fitted on all of 2021–2023. Its honest numbers are lower: steps by value 32 %, drifts by value 33 %, replays 92 %, about 1.7 false alarms per station-year. Earlier tables in this file describe the first version.
+- **Detector M no longer sees 2024 (fixed).** A first version set M's thresholds on clean 2024 and chose its model on the 2024 attacks, so its numbers were inflated. Now the model type is chosen on attacks injected into 2023 (candidates fitted on 2021–2022), the thresholds are the 99th percentile of leave-one-year-out scores on 2021–2023, and the threshold granularity (global, per site, per site and season) is the one that keeps the false-alarm rate nearest 1 % on a held-out training year (global won). The final model is fitted on all of 2021–2023. Its honest numbers are lower: steps by value 32 %, drifts by value 33 %, replays 92 %, about 1.7 false alarms per station-year (section 5).
 - **M's replay features look back exactly 7, 28 and 364 days,** the same offsets as the replay scenarios. A replay from another offset would be harder for M. Detector S's replay matcher searches every lag from 1 to 730 days.
 - **Only 3 sites and one test year,** so false alarms per station-year rest on 3 station-years.
 - **No held-out site yet.** All 3 sites are development sites. docs/05 asks for at least two sites the pipeline never saw.
@@ -112,15 +112,15 @@ Alarm events per station-year:
 
 | Detector | AZMET | FAWN | Kansas | Mean |
 |---|---|---|---|---|
-| **S** (combined) | 3.0 | 5.0 | 5.0 | **4.3** |
+| **S** (combined) | 3.0 | 5.0 | 6.0 | **4.7** |
 | S:cusum | 1.0 | 4.0 | 3.0 | 2.7 |
 | S:mahalanobis | 2.0 | 1.0 | 3.0 | 2.0 |
 | S:replay | 0 | 0 | 0 | **0** |
-| S:trend (not combined) | 0 | 7.0 | 6.0 | 4.3 |
-| **M** | 4.0 | 4.0 | 4.0 | **4.0** (by construction, section 4) |
-| S or M | 6.0 | 9.0 | 8.0 | 7.7 |
+| S:trend (not combined) | 0 | 7.0 | 4.0 | 3.7 |
+| **M** | 3.0 | 2.0 | 0 | **1.7** |
+| S or M | 6.0 | 7.0 | 6.0 | 6.3 |
 
-S flags about 1 % of clean days. Its CUSUM budget was 1 false alarm a year on 2021–2023, but 2024 produced 2.7 a year. The validation year wanders more than the training years. This is the gap between a threshold set on past data and its behaviour on new data, and it is reported rather than hidden by retuning on 2024.
+S flags 1.3 % of clean days. Its CUSUM budget was 1 false alarm a year on 2021–2023, but 2024 produced 2.7 a year. The test year wanders more than the training years. This is the gap between a threshold set on past data and its behaviour on new data, and it is reported rather than hidden by retuning on 2024.
 
 ### 5.2 Detection of the official attacks
 
@@ -128,15 +128,15 @@ Episodes detected before they end, with the 95 % Wilson interval and the median 
 
 | Attack | "12 %" of | **S** | **M** | S or M |
 |---|---|---|---|---|
-| 12 % step | value | 58/96 = 60 % (50–70), 11.5 d | 78/96 = 81 % (72–88), 9.5 d | 83 %, 10 d |
-| 12 % step | range | 80/96 = 83 % (75–89), 6.5 d | 84/96 = 88 % (79–93), 6.5 d | 94 %, 6 d |
-| 12 % step | std | 34/96 = 35 % (27–45), 34.5 d | 54/96 = 56 % (46–66), 11 d | 59 %, 13 d |
-| drift to 15 % | value | 102/144 = 71 % (63–78), 38 d | 121/144 = 84 % (77–89), 31 d | 89 %, 27 d |
-| drift to 15 % | range | 123/144 = 85 % (79–90), 32 d | 127/144 = 88 % (82–92), 29 d | 95 %, 26 d |
-| drift to 15 % | std | 55/144 = 38 % (31–46), 48 d | 90/144 = 62 % (54–70), 36 d | 62 %, 31 d |
-| 7-day replay | — | **36/36 = 100 % (90–100), 0 d** | 34/36 = 94 % (82–98), 0 d | 100 %, 0 d |
+| 12 % step | value | 67/96 = 70 % (60–78), 12 d | 31/96 = 32 % (24–42), 19 d | 75 %, 12 d |
+| 12 % step | range | 86/96 = 90 % (82–94), 6.5 d | 48/96 = 50 % (40–60), 16.5 d | 91 %, 6 d |
+| 12 % step | std | 34/96 = 35 % (27–45), 27.5 d | 9/96 = 9 % (5–17), 5 d | 39 %, 23 d |
+| drift to 15 % | value | 117/144 = 81 % (74–87), 40 d | 48/144 = 33 % (26–41), 54.5 d | 83 %, 40.5 d |
+| drift to 15 % | range | 136/144 = 94 % (89–97), 30 d | 84/144 = 58 % (50–66), 54 d | 95 %, 31 d |
+| drift to 15 % | std | 71/144 = 49 % (41–57), 48 d | 5/144 = 3 % (1–8), 102 d | 51 %, 52 d |
+| 7-day replay | — | **36/36 = 100 % (90–100), 0 d** | 33/36 = 92 % (78–97), 0 d | 100 %, 0 d |
 
-**Onset error** of S (median, absolute): 2–6 days for steps, 24–33 days for drifts. A drift starts at zero, so its true start is invisible for weeks, and the CUSUM dates it from when it became measurable.
+**Onset error** of S (median, absolute): 2–6.5 days for steps, 24–36 days for drifts. A drift starts at zero, so its true start is invisible for weeks, and the CUSUM dates it from when it became measurable.
 
 ### 5.3 What decides whether an attack is caught
 
@@ -146,37 +146,38 @@ Episodes detected before they end, with the 95 % Wilson interval and the median 
 |---|---|---|---|
 | temp_c | 1.63 | 2.97 | 0.71 |
 | solar_mj_m2 | 1.80 | 2.81 | 0.93 |
-| rh_pct | 0.89 | 0.96 | 0.48 |
+| rh_pct | 1.24 | 1.31 | 0.35 |
 | wind_ms | 0.51 | 1.27 | 0.34 |
 
 Detector S detection rate per variable:
 
 | Variable | step, value | step, range | step, std | drift, value | drift, range | drift, std |
 |---|---|---|---|---|---|---|
-| temp_c | 0.83 | 1.00 | 0.50 | 0.97 | 1.00 | 0.61 |
-| solar_mj_m2 | 0.88 | 1.00 | 0.62 | 1.00 | 1.00 | 0.64 |
-| wind_ms | 0.33 | 0.83 | 0.17 | 0.42 | 0.97 | 0.22 |
-| rh_pct | 0.38 | 0.50 | 0.12 | 0.44 | 0.44 | 0.06 |
+| temp_c | 0.83 | 1.00 | 0.46 | 0.97 | 1.00 | 0.67 |
+| solar_mj_m2 | 0.88 | 0.96 | 0.54 | 0.97 | 1.00 | 0.69 |
+| wind_ms | 0.38 | 0.88 | 0.21 | 0.53 | 0.97 | 0.36 |
+| rh_pct | 0.71 | 0.75 | 0.21 | 0.78 | 0.81 | 0.25 |
 
 - **Above about 1.5 σ** (temperature and solar, value or range reading), attacks are caught almost always, steps within about a week.
-- **Below about 0.7 σ** (every "12 % of std" case, and wind or humidity by value), they are mostly missed. They are smaller than the natural one-to-three-month wandering of the residual (docs/detector_s-fixes.md, section 9.1).
-- **No influence:** the sign (up 60 %, down 60 % for steps) and the onset season (56–64 %).
-- **Ramp length helps a little:** drifts ramping over 90 days are caught slightly more often than over 30 days (69 % against 60 %), because the full 15 % is held longer within the episode.
-- **By site,** humidity is worst at FAWN (17 % of steps and drifts detected, against 38 % at AZMET and 42 % at Kansas). Clipping at 100 % is ruled out (no attacked day was clipped). FAWN has the largest natural wandering of the three sites (its CUSUM threshold is the highest, 14.2), which is the likely cause; not yet verified.
+- **Below about 0.7 σ** (every "12 % of std" case, and wind by value), they are mostly missed. They are smaller than the natural one-to-three-month wandering of the residual (docs/detector_s-fixes.md, section 9.1).
+- **Humidity** sits in between (1.2–1.3 σ) since the regression witness replaced the plain POWER humidity, and is now caught in 71–81 % of value or range cases (38–50 % before).
+- **Little influence:** the sign (up 62 %, down 67 % for steps) and the onset season (60–74 %).
+- **Ramp length helps:** drifts ramping over 90 days are caught more often than over 30 days (82 % against 65 %), because the full 15 % is held longer within the episode.
+- **By site,** humidity is weakest at FAWN (48 % of steps and drifts detected, against 62 % at AZMET and 67 % at Kansas). Clipping at 100 % is ruled out (no attacked day was clipped). FAWN has the largest natural wandering of the three sites (its CUSUM threshold is the highest, 14.9), which is the likely cause; not yet verified.
 
 ### 5.4 Replay
 
-The replay matcher catches all 36 replays on their first day, with no false alarm at any site. Two other parts catch most of them independently: Mahalanobis (35/36) and CUSUM (30/36). A replayed week no longer agrees with the current NASA POWER week. **Replay is caught twice:** by its own copy, and by its disagreement with the independent witness.
+The replay matcher catches all 36 replays on their first day, with no false alarm at any site. Two other parts catch most of them independently: Mahalanobis (35/36) and CUSUM (29/36). A replayed week no longer agrees with the current NASA POWER week. **Replay is caught twice:** by its own copy, and by its disagreement with the independent witness.
 
 ### 5.5 Statistical against learned (D4)
 
-- **M detects more attacks than S** in every step and drift cell: 81 % against 60 % for steps by value, 84 % against 71 % for drifts by value. The largest gain is on the small "12 % of std" attacks. M uses 30-day window features (means, sums, slopes over several residual families), which add evidence up in a different way.
-- **These M numbers came from a version tuned on 2024** (section 4). The honest version, tuned on 2021–2023 only, is weaker than S: see section 4 and the report.
-- **S is the better replay detector** (100 % against 94 %). It searches every lag; M only looks 7, 28 and 364 days back.
+- **S detects more than M** in every cell once M is tuned without 2024: 70 % against 32 % for steps by value, 81 % against 33 % for drifts by value.
+- **M still adds a little on top of S:** "S or M" gains 1–5 points per cell (for example steps by value 70 → 75 %), and in the fusion M lifts the per-day ROC-AUC from 0.721 to 0.728.
+- **S is the better replay detector** (100 % against 92 %). It searches every lag; M only looks 7, 28 and 364 days back.
 - **S explains itself.** Every alarm comes with a variable, a direction, an estimated onset and an attack type. M gives a score.
-- **Together** ("S or M"), they reach 83–95 % on steps and drifts by value or range, at the cost of about 7.7 false alarms per station-year. The trust score (next step) has to combine them better than a plain OR: it should require agreement or persistence before quarantining a station.
+- **Together** ("S or M"), they reach 75–95 % on steps and drifts by value or range, at the cost of 6.3 false alarms per station-year. The trust score combines them better than a plain OR: it requires agreement or persistence before quarantining a station (docs/trust-and-response.md).
 
 ### 5.6 Headline for the report
 
-- On the three development sites, with the attacker signing false values at the station, the defence catches **every seven-day replay on its first day**, and catches 12 % steps and drifts up to 15 % in **83–95 %** of cases when the percentage is read as relative to the value or the range. That costs about **4 false alarms per station-year** for each detector.
-- Attacks smaller than about 0.7 σ of the station-to-reference difference are mostly missed. That includes every "12 % of the standard deviation" case, humidity, and wind. **This is the physical limit of checking a point sensor against a 50 km reference,** and closing it needs a second independent witness: neighbouring stations, or Sentinel-2.
+- On the three development sites, with the attacker signing false values at the station, detector S catches **every seven-day replay on its first day**, and catches 12 % steps and drifts up to 15 % in **70–94 %** of cases when the percentage is read as relative to the value or the range. That costs **4.7 false alarms per station-year** for S and 1.7 for M.
+- Attacks smaller than about 0.7 σ of the station-to-reference difference are mostly missed. That includes every "12 % of the standard deviation" case and most wind cases. **This is the physical limit of checking a point sensor against a 50 km reference,** and closing it needs a second independent witness: neighbouring stations, or Sentinel-2.

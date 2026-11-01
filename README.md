@@ -279,7 +279,7 @@ python -m venv .venv
 
 | Command | What it does | Time |
 |---|---|---|
-| `.\.venv\Scripts\python.exe -m pytest` | 159 tests | about 1 min |
+| `.\.venv\Scripts\python.exe -m pytest` | 164 tests | about 1 min |
 | `python scripts/run_all.py` | standard scenario: 756 attacked runs, detectors S and M → `results/eval/standard/summary.md` | about 10 min |
 | `python scripts/run_trust.py` | probability, trust, responses, decisions with and without the defence → `results/eval/trust/summary.md` | about 12 min |
 | `python scripts/train_fusion.py` | re-train the frozen fusion model used on new data | about 12 min |
@@ -331,7 +331,7 @@ python -m venv .venv
 │   └── pipeline.py           one site end to end, with layer 1 at P1/P2/P3
 ├── scripts/                assess, run_all, run_trust, train_fusion, make_readme_figures, fetch_data, ...
 ├── tools/                  sensorguard_gui.py (the control room) and other helpers
-├── tests/                  159 tests
+├── tests/                  164 tests
 ├── data/
 │   ├── raw_2021_2024/        provider files as downloaded
 │   ├── clean_2021_2024/      one schema, full daily calendar (what the pipeline reads)

@@ -353,6 +353,16 @@ def build(cfg) -> str:
     full = roc[roc.variant == "full fusion (S + M)"].iloc[0]
     s_only = roc[roc.variant == "S only"].iloc[0]
     rel_tab = pd.read_csv(TRU / "reliability.csv", index_col=0)
+    _ex = pd.read_csv(REP / "extreme_weather.csv").set_index("site")
+    ex_s = _ex[_ex.indicator == "detector S (combined)"].flagged_share_extreme
+    ex_o = _ex[_ex.indicator == "detector S (combined)"].flagged_share_ordinary
+    ex_nt = _ex[_ex.indicator.str.startswith("station not trusted")].flagged_share_extreme
+    ex_nto = _ex[_ex.indicator.str.startswith("station not trusted")].flagged_share_ordinary
+    _resp = pd.read_csv(TRU / "response.csv").fillna({"relative_to": ""})
+
+    def resp_days(attack, rel):
+        r = _resp[(_resp.attack == attack) & (_resp.relative_to == rel)].iloc[0]
+        return f"{r['median days to quarantine']:.0f} d"
     _sr = pd.read_csv(STD / "runs.csv")
     _steps = _sr[(_sr.detector == "S") & (_sr.attack == "step")]
     _sign = _steps.groupby("sign").detected.mean()
@@ -832,7 +842,7 @@ a missing day holds the sums (never filled)</pre>
 <p>Noise inside ±k cancels out; an offset larger than k builds up. An alarm is one event, and a lasting attack produces
 repeated alarms. <b>The threshold h is not guessed:</b> it is the lowest value giving at most one alarm per year on the
 clean training years, found by bisection (a higher h never gives more alarms). The result adapts to each site:
-h = 8.9 (AZMET), 14.2 (FAWN, the site that wanders most), 8.6 (Kansas). This matters because the final test site is hidden.</p>
+h = 8.9 (AZMET), 14.9 (FAWN, the site that wanders most), 8.6 (Kansas). This matters because the final test site is hidden.</p>
 <p><b>Mahalanobis distance</b> (one unusual day across variables): robust centre and scale (median, MAD), covariance on the
 standardized training residuals with 10 % shrinkage toward the diagonal; d² is compared with the χ² quantile at 0.999
 with 4 degrees of freedom (18.47).</p>
@@ -873,9 +883,9 @@ invisible day by day but clear as a month-long average), <code>m_flag</code> and
 (attacked days 1, all others 0). <b>Leave one site out:</b> the model applied at a site is fitted on the attacked and clean
 runs of the two other sites only, as the hidden test site will be.</p>
 {table(coef_tab, cls="num")}
-<p>The coefficients are stable across the three fits and readable: a lasting CUSUM offset, an unusual day and an M alarm all
-raise the probability; the trend feature gets a negative weight, because once CUSUM is known a high trend score mostly marks
-natural wandering.</p>
+<p>The coefficients are stable across the three fits and readable: the week- and month-long gaps carry the largest weights,
+and an unusual day and an M alarm also raise the probability; the CUSUM ratio adds little once the gaps are known. The trend
+feature gets a negative weight, because once the gaps are known a high trend score mostly marks natural wandering.</p>
 {figure(img('calibration.png'), f"Figure 5. Reliability of the compromise probability on the held-out sites ({int(rel_tab['days'].sum()):,} days): of the days scored 0.3–0.4, {rel_tab.loc['0.3-0.4', 'attacked_share'] * 100:.0f} % were attacked; of those scored 0.9–1.0, {rel_tab.loc['0.9-1.0', 'attacked_share'] * 100:.0f} %. Brier score {tr_scores[tr_scores.site == 'all'].brier.iloc[0]:.3f} against {tr_scores[tr_scores.site == 'all'].brier_no_skill.iloc[0]:.3f} for always predicting the base rate.", '48%')}
 <p>The probability is relative to the share of attacked days in the evaluation runs ({fusion_meta['attacked_share'] * 100:.0f} %); a deployment
 with rarer attacks shifts it by Bayes' rule on the odds, which the code provides.</p>
@@ -986,8 +996,8 @@ Rates carry 95 % Wilson intervals.</p>
 The CUSUM budget was one per year on 2021–2023 and 2024 gave 1–4: the test year wanders more than the training years. This
 gap is reported rather than hidden by retuning on 2024.</p>
 {figure(f_extreme, 'Figure 11. False alarms on genuine extreme-weather days (daily temperature beyond the 5 % tails of its monthly climatology, or rain above the 95th percentile of wet days) against ordinary days, clean 2024.')}
-<p>Extreme days are flagged more often than ordinary ones at some sites (Kansas detector S 5.9 % against 0.9 %; FAWN not
-trusted on 14 % of extreme days against 2 %). The absolute numbers are small (34–44 extreme days per site) but the direction
+<p>Extreme days are flagged more often than ordinary ones (Kansas detector S {ex_s.kansas * 100:.1f} % against {ex_o.kansas * 100:.1f} %;
+Kansas not trusted on {ex_nt.kansas * 100:.0f} % of extreme days against {ex_nto.kansas * 100:.0f} %), but no extreme day was quarantined at any site. The absolute numbers are small (34–44 extreme days per site) but the direction
 is clear: the reference represents extremes less well than ordinary days. This is the test a naive anomaly detector fails
 outright; ours fails it mildly, and it is a Phase 2 item (season-and-regime-dependent spread).</p>
 <h2>6.5 The same attacks at the three attacker positions</h2>
@@ -1091,7 +1101,7 @@ at every site (point against grid average); one station per site, so the offsets
     parts.append(f"""
 <h1 id="s8">8. Reproduction, tools and run time</h1>
 {md_table([
- ["<code>python -m pytest</code>", "159 unit and integration tests", "1 min"],
+ ["<code>python -m pytest</code>", "164 unit and integration tests", "1 min"],
  ["<code>python scripts/run_all.py</code>", "standard scenario, 756 attacked runs, detectors S and M (tables of section 6.1–6.4)", "10 min"],
  ["<code>python scripts/run_trust.py</code>", "probability, trust, responses, decisions, leave one site out (sections 5.3, 6.7, 6.8)", "12 min"],
  ["<code>python scripts/report_metrics.py</code>", "layer 1 positions, cost, ROC and ablation, extreme weather, evasion sweeps", "15 min"],
@@ -1121,8 +1131,8 @@ with a verdict), <i>Experiments</i> (the commands above with a live log and thei
 <h1 id="s9">9. Mandatory metrics</h1>
 {md_table([
  ["<b>Detection quality</b>", f"episode detection per attack and meaning of 12 % (section 6.2): replay {rate('S', 'replay', '').detection_rate * 100:.0f} %, step {rate('S', 'step', 'value').detection_rate * 100:.0f} / {rate('S', 'step', 'range').detection_rate * 100:.0f} / {rate('S', 'step', 'std').detection_rate * 100:.0f} % and drift {rate('S', 'drift', 'value').detection_rate * 100:.0f} / {rate('S', 'drift', 'range').detection_rate * 100:.0f} / {rate('S', 'drift', 'std').detection_rate * 100:.0f} % (value / range / std) for S; per-day ROC-AUC {full.roc_auc:.3f} (fusion), TPR {full.tpr_at_1pct_fpr * 100:.0f} % at 1 % FPR; onset error 2–6 days (steps); probability calibration: Brier {tr_scores[tr_scores.site == 'all'].brier.iloc[0]:.3f}; wrong-decision days −{(1 - wd4 / wd0) * 100:.0f} %", "6.2, 5.5, 4.6, 5.3, 6.8"],
- ["<b>False alarms</b>", f"S {s_fa:.1f} and M {m_fa:.1f} alarm events per station-year ({fa[fa.detector == 'S'].false_alarm_day_share.mean() * 100:.1f} % of days); replay matcher 0; on extreme-weather days 0–6 % against 0.6–1.5 % on ordinary days; false quarantines about one per station-year (0–11 days)", "6.4, 6.7"],
- ["<b>Latency</b>", f"days from onset to first alarm (median): replay {lat('S', 'replay', '')}, step {lat('S', 'step', 'range')} (range) – {lat('S', 'step', 'value')} (value), drift {lat('S', 'drift', 'range')} – {lat('S', 'drift', 'value')}; to quarantine: replay 1 d, step 7–12 d; processing {o('whole defence per daily reading')} per reading including fits; cadence: daily", "6.2, 6.7, 5.7"],
+ ["<b>False alarms</b>", f"S {s_fa:.1f} and M {m_fa:.1f} alarm events per station-year ({fa[fa.detector == 'S'].false_alarm_day_share.mean() * 100:.1f} % of days); replay matcher 0; on extreme-weather days {ex_s.min() * 100:.0f}–{ex_s.max() * 100:.0f} % against {ex_o.min() * 100:.1f}–{ex_o.max() * 100:.1f} % on ordinary days; false quarantines: {int((tr_clean.quarantines_per_year > 0.5).sum())} in {len(tr_clean)} clean station-years ({tr_clean.quarantined_days_per_year.max():.0f} days at most)", "6.4, 6.7"],
+ ["<b>Latency</b>", f"days from onset to first alarm (median): replay {lat('S', 'replay', '')}, step {lat('S', 'step', 'range')} (range) – {lat('S', 'step', 'value')} (value), drift {lat('S', 'drift', 'range')} – {lat('S', 'drift', 'value')}; to quarantine: replay {resp_days('replay', '')}, step {resp_days('step', 'range')} (range) – {resp_days('step', 'value')} (value); processing {o('whole defence per daily reading')} per reading including fits; cadence: daily", "6.2, 6.7, 5.7"],
  ["<b>Memory</b>", f"peak {o('peak Python memory of that run')} for 4 station-years; per-station state {o('detector S fitted state per station (thresholds, AR, covariance)')} + {o('replay-matcher history per station (730 days x 4 variables)')}; models {o('detector M saved model (3 sites)')} (M) and {o('fusion model and trust bands')} (fusion)", "5.7, 3.8"],
  ["<b>Security overhead</b>", f"{o('record size, fixed part (header + signature)')} per record ({o('record size, total')} total with 5 variables); sign {o('sign one record (station side)')}, verify {o('verify one record (signature, certificate, sequence, chain)')}, ledger append {o('append one record to the hash-chained ledger')}", "3.5, 3.8"],
 ], ["Metric", "Result", "Section"])}

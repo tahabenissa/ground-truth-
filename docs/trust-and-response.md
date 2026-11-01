@@ -143,65 +143,66 @@ At P1 (file mode), provenance alone (configuration C2) changes nothing, because 
 
 ## 6. Results
 
-The same 756 attacked runs as the detection evaluation, plus the clean 2024 run of each site, leave one site out. Run time 12 min. All tables: `results/eval/trust/summary.md`. Every run: `results/eval/trust/runs.csv`.
+The same 756 attacked runs as the detection evaluation, plus the clean 2024 run of each site, leave one site out. Run time 16 min. All tables: `results/eval/trust/summary.md`. Every run: `results/eval/trust/runs.csv`.
 
 ### 6.1 The compromise probability is calibrated on sites it never saw
 
 | Held-out site | Brier | Brier, no skill | ROC-AUC (per day) |
 |---|---|---|---|
-| AZMET | 0.133 | 0.162 | 0.74 |
-| FAWN | 0.138 | 0.162 | 0.70 |
-| Kansas | 0.139 | 0.162 | 0.68 |
+| AZMET | 0.122 | 0.162 | 0.76 |
+| FAWN | 0.132 | 0.162 | 0.73 |
+| Kansas | 0.139 | 0.162 | 0.72 |
+| all | 0.131 | 0.162 | 0.73 |
 
 Reliability, all held-out days (277,794 days):
 
 | Probability bin | Mean probability | Share really attacked |
 |---|---|---|
-| 0.0–0.1 | 0.08 | 0.11 |
-| 0.1–0.2 | 0.14 | 0.14 |
-| 0.2–0.3 | 0.24 | 0.22 |
-| 0.3–0.4 | 0.34 | 0.32 |
-| 0.4–0.5 | 0.45 | 0.45 |
-| 0.5–0.6 | 0.55 | 0.56 |
-| 0.6–0.7 | 0.65 | 0.68 |
-| 0.7–0.8 | 0.74 | 0.64 |
-| 0.8–0.9 | 0.85 | 0.87 |
-| 0.9–1.0 | 0.96 | 0.93 |
+| 0.0–0.1 | 0.07 | 0.10 |
+| 0.1–0.2 | 0.14 | 0.13 |
+| 0.2–0.3 | 0.25 | 0.24 |
+| 0.3–0.4 | 0.34 | 0.30 |
+| 0.4–0.5 | 0.44 | 0.46 |
+| 0.5–0.6 | 0.55 | 0.59 |
+| 0.6–0.7 | 0.64 | 0.70 |
+| 0.7–0.8 | 0.75 | 0.59 |
+| 0.8–0.9 | 0.85 | 0.76 |
+| 0.9–1.0 | 0.97 | 0.95 |
 
-- **"0.3 means 30 %"** holds within a few points in every bin but one. The model was fitted on the two other sites, so this is calibration on unseen sites.
-- **The per-day AUC of 0.70 is modest.** It counts every attacked day, including the first days of an attack before any evidence has built up, and the many small attacks (the "12 % of std" reading, humidity, wind) that are invisible in the data (docs/evaluation.md section 5.3). The probability is honest about those days: it stays low.
-- **What the fusion learned** (coefficients similar on all three fits): a lasting CUSUM offset (`cusum_ratio` 1.1–1.8, `cusum_recent` 0.5–0.8), an unusual day (`maha_log` 0.9–1.7) and a detector M alarm (`m_flag` 1.4–1.5) all raise the probability. The trend feature gets a **negative** weight (−0.3 to −0.8). Once CUSUM is known, a high trend score mostly marks natural wandering, so the model discounts it.
+- **"0.3 means 30 %"** holds within a few points in most bins; 0.7–0.9 is over-confident by about 10–16 points. The model was fitted on the two other sites, so this is calibration on unseen sites.
+- **The per-day AUC of 0.73 is modest.** It counts every attacked day, including the first days of an attack before any evidence has built up, and the many small attacks (the "12 % of std" reading, wind) that are invisible in the data (docs/evaluation.md section 5.3). The probability is honest about those days: it stays low.
+- **What the fusion learned** (coefficients similar on all three fits): the week- and month-long gaps carry the largest weights (`gap7` 1.05–1.67, `gap30` 1.51–2.07); an unusual day (`maha_log` 0.55–0.90) and a detector M alarm (`m_flag` 0.20–0.73) also raise the probability. The CUSUM ratio adds little once the gaps are known (−0.05 to 0.69). The trend feature gets a **negative** weight (−0.40 to −1.40): once the gaps are known, a high trend score mostly marks natural wandering, so the model discounts it.
 
 ### 6.2 Cost on honest stations (clean 2024)
 
 | Site | De-weighted days | Quarantine days / year | Quarantines / year | Verification requests / year | Decision days changed by the defence |
 |---|---|---|---|---|---|
-| AZMET | 0.3 % | 11 | 1 | 1 | 0 % |
-| FAWN | 0.5 % | 7 | 1 | 1 | 1.7 % |
-| Kansas | 13.7 % | 0 | 0 | 5 | 0.6 % |
+| AZMET | 3.3 % | 0 | 0 | 1 | 0 % |
+| FAWN | 0 % | 0 | 0 | 0 | 0 % |
+| Kansas | 9.0 % | 29 | 1 | 2 | 1.1 % |
 
-Each honest station is quarantined about once a year, for one to two weeks. Kansas instead spends 14 % of its days slightly de-weighted. The defence itself almost never changes an honest station's decision (at most 1.7 % of days, at FAWN).
+AZMET and FAWN are never quarantined. Kansas has one false quarantine of 29 days, caused by a long natural humidity gap in January. The quarantine level is the 0.5 % quantile of the clean trust of the two other sites, so it rests on about four days of clean data and moves with a single clean episode (AZMET 0.31, FAWN 0.40, Kansas 0.34). The defence itself changes an honest station's decision on at most 1.1 % of days.
 
 ### 6.3 Responses during the attack
 
 | Attack | "12 %" of | De-weighted | Median days | Quarantined (+ alert) | Median days |
 |---|---|---|---|---|---|
-| 7-day replay | — | 94 % | 0 | **94 %** | **1** |
-| 12 % step | range | 86 % | 6 | 76 % | 7 |
-| 12 % step | value | 72 % | 9 | 60 % | 12.5 |
-| 12 % step | std | 42 % | 17 | 27 % | 25 |
-| drift to 15 % | range | 91 % | 24 | 85 % | 33 |
-| drift to 15 % | value | 85 % | 31 | 76 % | 38 |
-| drift to 15 % | std | 57 % | 36 | 37 % | 50 |
+| 7-day replay | — | 81 % | 0 | **83 %** | **1** |
+| 12 % step | range | 81 % | 8.5 | 68 % | 13 |
+| 12 % step | value | 66 % | 14 | 51 % | 19 |
+| 12 % step | std | 23 % | 31 | 12 % | 31 |
+| drift to 15 % | range | 88 % | 34 | 75 % | 40.5 |
+| drift to 15 % | value | 74 % | 37.5 | 57 % | 40.5 |
+| drift to 15 % | std | 40 % | 50 | 15 % | 47 |
 
 (Each cell counts episodes where the station reached that band during the attack while the clean run of the same site did not on those days.)
 
 - A replay is quarantined the day after it starts.
-- A 12 % step is quarantined within 1–2 weeks when it is large compared with the natural disagreement (value or range reading).
-- A drift is quarantined after about a month, once it has grown.
+- A 12 % step is quarantined within 2–3 weeks when it is large compared with the natural disagreement (value or range reading).
+- A drift is quarantined after about 40 days, once it has grown.
 - The "12 % of std" attacks mostly escape, as in the detection results.
 
-**Per variable:** temperature and solar attacks are quarantined in 71–86 % of runs; humidity and wind in 33–52 %.
+**Per variable:** temperature and solar attacks are quarantined in 56–72 % of runs; humidity and wind in 19–40 %.
 
 ### 6.4 Decisions with and without the defence
 
@@ -209,50 +210,52 @@ Share of the decision window (attack + 30 days) where the decision level is wron
 
 | Attack | "12 %" of | C0, no defence | C4, full system | Reduction |
 |---|---|---|---|---|
-| replay | — | 16.1 % | 11.6 % | −28 % |
-| step | range | 10.5 % | 5.9 % | **−44 %** |
-| step | value | 6.1 % | 4.7 % | −23 % |
-| step | std | 2.4 % | 3.1 % | +29 % |
-| drift | range | 11.0 % | 5.6 % | **−49 %** |
-| drift | value | 7.3 % | 4.8 % | −34 % |
-| drift | std | 2.5 % | 3.2 % | +29 % |
-| **all** | | **7.1 %** | **4.9 %** | **−31 %** |
+| replay | — | 16.1 % | 14.0 % | −13 % |
+| step | range | 10.5 % | 5.2 % | **−50 %** |
+| step | value | 6.1 % | 4.5 % | −26 % |
+| step | std | 2.4 % | 2.7 % | +14 % |
+| drift | range | 11.0 % | 5.8 % | **−47 %** |
+| drift | value | 7.3 % | 4.9 % | −33 % |
+| drift | std | 2.5 % | 3.1 % | +23 % |
+| **all** | | **7.1 %** | **4.9 %** | **−32 %** |
 
 **The wrong decisions an attacker wants are the silent ones.** Without the defence, nothing warns the user, so every wrong decision is issued as if it were sound. 599 of the 756 attacks changed the decision on at least one day without defence. With the full system:
 
 | Attack | Attacks that changed the decision (C0) | Still wrong at some point (C4) | Wrong **and issued as TRUSTED** (C4) |
 |---|---|---|---|
-| replay | 21 | 86 % | **0 %** |
-| step, range | 82 | 90 % | **28 %** |
-| step, value | 76 | 87 % | 45 % |
-| step, std | 65 | 97 % | 66 % |
-| drift, range | 129 | 91 % | 45 % |
-| drift, value | 127 | 91 % | 51 % |
-| drift, std | 99 | 99 % | 64 % |
+| replay | 21 | 86 % | **5 %** (1 of 21) |
+| step, range | 82 | 85 % | **28 %** |
+| step, value | 76 | 87 % | 38 % |
+| step, std | 65 | 98 % | 78 % |
+| drift, range | 129 | 90 % | 43 % |
+| drift, value | 127 | 89 % | 48 % |
+| drift, std | 99 | 97 % | 73 % |
 
 Reading:
 
-1. **Most attacks still produce at least one wrong day.** A decision can flip in the first days of an attack, before the evidence is strong enough to act on (step latency 6–12 days, drift 24–38 days). Daily data and a 12 % change set that floor. No defence that avoids false alarms on honest stations can act on the first day.
-2. **The defence cuts wrong-decision days by 31 % overall, and by 44–49 % for steps and drifts by range.** Quarantine replaces the implicated variable by the calibrated reference, so the decision comes back towards the truth.
-3. **The bigger gain is that wrong decisions stop being silent.** For replays, no wrong decision was ever issued as TRUSTED. For 12 % steps by range, 72 % of the harmful attacks were either corrected or flagged DEGRADED (pending verification). Overall, 52 % of the harmful attacks (and 59 % outside the "of std" reading) never produced a silent wrong decision.
-4. **For the smallest attacks ("12 % of std"), the defence slightly increases wrong days (2.4 → 3.1 %).** These attacks are rarely detected (section 6.3), but they push the station a little closer to its thresholds. The resulting partial de-weighting, and substitution by a reference that is itself off by about 1 σ, can move a decision that was close to a level boundary. This is reported, not tuned away. Making de-weighting require a larger probability is the obvious next trial; it trades against latency on the large attacks.
+1. **Most attacks still produce at least one wrong day.** A decision can flip in the first days of an attack, before the evidence is strong enough to act on (step latency 6–12 days, drift 30–40 days). Daily data and a 12 % change set that floor. No defence that avoids false alarms on honest stations can act on the first day.
+2. **The defence cuts wrong-decision days by 32 % overall, and by 47–50 % for steps and drifts by range.** Quarantine replaces the implicated variable by the calibrated reference, so the decision comes back towards the truth.
+3. **The bigger gain is that wrong decisions stop being silent.** One replay of 21 harmful ones produced a wrong decision issued as TRUSTED: a replay is detected on day 1, but a station whose trust was high can take a few days to fall below the de-weighting band. For 12 % steps by range, 72 % of the harmful attacks were either corrected or flagged DEGRADED (pending verification). Overall, 49 % of the harmful attacks (and 61 % outside the "of std" reading) never produced a silent wrong decision.
+4. **For the smallest attacks ("12 % of std"), the defence slightly increases wrong days (2.5 → 2.9 % on average over steps and drifts).** These attacks are rarely detected (section 6.3), but they push the station a little closer to its thresholds. The resulting partial de-weighting, and substitution by a reference that is itself off by about 1 σ, can move a decision that was close to a level boundary. This is reported, not tuned away. Making de-weighting require a larger probability is the obvious next trial; it trades against latency on the large attacks.
 
 ### 6.5 Example: what the operator sees
 
-AZMET, +12 % temperature step from 15 April 2024 (`results/eval/trust/example_*.csv`):
+AZMET, +12 % temperature step from 15 April to 13 June 2024 (`results/eval/trust/example_*.csv`):
 
 | Date | Action | Trust | Reason given |
 |---|---|---|---|
-| 9 Apr | quarantine + alert | 0.45 | learned detector M alarm; solar up, step since about 9 Mar |
-| 21 Apr | release | 0.62 | agrees with its context again |
-| 25 May | verification request | 0.61 | lasting offset against NASA POWER (CUSUM); temp_c up, step since about 12 Apr |
-| 8 Jun | verification request | 0.54 | unusual combination of variables; temp_c up, step since about 8 May |
+| 23 Mar | verification request | 0.58 | week-long gap against NASA POWER |
+| 8 May | verification request | 0.54 | month-long gap against NASA POWER; temp_c up, step since about 12 Apr |
+| 25 May | verification request | 0.48 | month-long gap against NASA POWER |
+| 8 Jun | verification request | 0.36 | month-long gap against NASA POWER; temp_c up, step since about 8 May |
+| 13 Jun | quarantine + alert | 0.31 | month-long gap against NASA POWER; temp_c up, step since about 8 May |
+| 5 Jul | release | 0.59 | agrees with its context again |
 
-The 9 April quarantine is the site's **one natural false quarantine of 2024**. It is in the clean run too, and it ends before the attack starts. The attack itself is caught as a temperature offset with an estimated onset of 12 April (3 days before the true one). It stays in the de-weighted band with two verification requests and does not reach quarantine. Every action carries a reason an operator can check.
+The 23 March request comes before the attack: it is the site's one natural verification request of 2024. The attack itself is first dated to 12 April (3 days before the true onset), is de-weighted with three verification requests, and reaches quarantine on its last day. Every action carries a reason an operator can check.
 
 ### 6.6 Headline for the report
 
-- The compromise probability is **calibrated on sites it never saw**: of days scored 0.3, 32 % are attacked; of days scored 0.9–1.0, 93 % are.
-- The four responses fire in a graded way. A replay is quarantined the day after it starts; a 12 % step (value or range reading) within 1–2 weeks in 60–76 % of runs; a drift to 15 % after about a month in 76–85 %.
-- An honest station is quarantined about once a year, and the defence changes at most 1.7 % of its decision days.
-- **With the defence, wrong-decision days fall by 31 % overall (up to 49 %), and replays never produce a wrong decision issued as trusted.** The attacks below about 0.7 σ of the station-to-reference difference are not stopped, and the report says so.
+- The compromise probability is **calibrated on sites it never saw**: of days scored 0.3–0.4, 30 % are attacked; of days scored 0.9–1.0, 95 % are.
+- The four responses fire in a graded way. A replay is quarantined the day after it starts; a 12 % step (value or range reading) within 2–3 weeks in 51–68 % of runs; a drift to 15 % after about 40 days in 57–75 %.
+- AZMET and FAWN are never quarantined on clean 2024; Kansas has one 29-day false quarantine. The defence changes at most 1.1 % of an honest station's decision days.
+- **With the defence, wrong-decision days fall by 32 % overall (up to 50 %), and only 1 of 36 replays produces a wrong decision issued as trusted.** The attacks below about 0.7 σ of the station-to-reference difference are not stopped, and the report says so.
