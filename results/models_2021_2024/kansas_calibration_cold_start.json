@@ -224,5 +224,8 @@
       },
       "transform": "log_ratio"
     }
+  },
+  "witness_models": {
+    "rh_pct": null
   }
 }
