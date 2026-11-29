@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SensorGuard · Phase 2 plan</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root { --ink:#1c4b89; --ink2:#4f73a3; --hair:#c9d7ea; --tint:#eef3fa; --red:#c8402a; --green:#2f7d4f; --text:#1d2633; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Calibri", sans-serif; color: var(--text); font-size: 10pt; line-height: 1.38; margin: 0; }
+  h1 { font-size: 26pt; color: var(--ink); margin: 0 0 4pt; line-height: 1.1; }
+  h2 { font-size: 16pt; color: var(--ink); margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid var(--ink); }
+  h3 { font-size: 12pt; color: var(--ink); margin: 12pt 0 4pt; }
+  p { margin: 0 0 7pt; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .lead { font-size: 12pt; color: var(--ink2); }
+  .small { font-size: 9pt; color: #55627a; }
+  .box { border: 1.5px solid var(--ink); padding: 6pt 9pt; margin: 6pt 0; border-radius: 3pt; }
+  .tint { background: var(--tint); border: none; }
+  .warn { border-color: var(--red); }
+  .warn b.t { color: var(--red); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+  table { border-collapse: collapse; width: 100%; margin: 5pt 0 6pt; font-size: 8.9pt; }
+  th { background: var(--ink); color: #fff; text-align: left; padding: 3pt 5pt; font-weight: 600; }
+  td { border-bottom: 1px solid var(--hair); padding: 2.6pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7f9fd; }
+  .tag { display: inline-block; font-size: 8pt; font-weight: 700; padding: 1pt 5pt; border-radius: 2pt; color: #fff; }
+  .must { background: var(--red); } .should { background: var(--ink); } .could { background: #8a97ab; }
+  .num { font-weight: 700; color: var(--ink); }
+  ul, ol { margin: 0 0 7pt 16pt; padding: 0; }
+  li { margin-bottom: 2.5pt; }
+  .kicker { font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
+  svg text { font-family: "Segoe UI", sans-serif; }
+  .cover { height: 260mm; display: flex; flex-direction: column; }
+  .cover .band { border: 2px solid var(--ink); padding: 16pt 18pt; margin-top: 18pt; }
+  .toc td { border: none; padding: 2pt 6pt; background: none !important; }
+  code { font-family: Consolas, monospace; font-size: 9pt; background: var(--tint); padding: 0 3pt; }
+  .q { color: var(--ink2); font-style: italic; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="page cover">
+  <div class="kicker">TSYP14 Technical Challenge · Track 2 · False Data Injection</div>
+  <h1 style="margin-top:10pt">SensorGuard<br>Phase 2 plan</h1>
+  <p class="lead">From a tested prototype to a live system that the jury can watch on their own phones.</p>
+  <div class="band">
+    <table class="toc" style="font-size:10.5pt">
+      <tr><td><b>Team</b></td><td>Taha Ben Issa · Mayssa Ben Amar · Emna Ammar · Samar Jbili</td></tr>
+      <tr><td><b>Written</b></td><td>Friday 20 November 2026</td></tr>
+      <tr><td><b>Deadline</b></td><td><b>Friday 11 December 2026</b>. We submit on Thursday 10 December, one day early.</td></tr>
+      <tr><td><b>At stake</b></td><td>Phase 2 is <b>70 %</b> of the final score: a working prototype, a live or replayable attack demo at TSYP 14, and a 7-minute English pitch with 3 minutes of questions.</td></tr>
+    </table>
+  </div>
+  <h3 style="margin-top:20pt">What is inside</h3>
+  <table class="toc">
+    <tr><td>1</td><td>Phase 2 in one page: what the jury asks and how it scores</td></tr>
+    <tr><td>2</td><td>What we built in Phase 1, explained simply</td></tr>
+    <tr><td>3</td><td>What we upgrade, why, and how</td></tr>
+    <tr><td>4</td><td>The whole Phase 2 architecture: sensor VMs and a base station</td></tr>
+    <tr><td>5</td><td>Our station group: the neighbours we checked</td></tr>
+    <tr><td>6</td><td>Deployment A: Vultr cloud servers</td></tr>
+    <tr><td>7</td><td>Deployment B: our own PCs with VMware</td></tr>
+    <tr><td>8</td><td>A or B? Our choice, and the backups</td></tr>
+    <tr><td>9</td><td>The live demo, second by second</td></tr>
+    <tr><td>10</td><td>Who does what, week by week</td></tr>
+    <tr><td>11</td><td>Risks, checklist and words to know</td></tr>
+  </table>
+  <div class="box tint" style="margin-top:auto">
+    <b>The plan in three sentences.</b> We turn SensorGuard from a program that analyses a file into a <b>live network</b>: five virtual sensors, each a real Kansas weather station, send signed readings to our base station. The base station judges every reading against NASA POWER, Sentinel-2, the station's own past <b>and its neighbours</b>. The jury scans a QR code and watches the attacked station, and only that one, turn red on their phone. At the same time, we get ready for the jury's <b>hidden test site</b>, because that is the biggest score line and the first tie-break.
+  </div>
+</section>
+
+<!-- ============================================================ 1 PHASE 2 IN ONE PAGE -->
+<section class="page">
+  <h2>1 · Phase 2 in one page</h2>
+  <p>Phase 2 is open to the finalists only. It is not anonymous: our names, our student branch and our logos can now appear everywhere.</p>
+  <div class="two">
+    <div class="box">
+      <b>What we must deliver</b>
+      <ul>
+        <li>A <b>working prototype</b>, from end to end</li>
+        <li>A <b>live or replayable attack demonstration</b> during TSYP 14</li>
+        <li>A <b>7-minute pitch</b> in English, then <b>3 minutes</b> of jury questions</li>
+        <li>Updated code, documentation and results</li>
+      </ul>
+    </div>
+    <div class="box">
+      <b>The final test (from the info session)</b>
+      <p style="margin:4pt 0 0" class="q">"Inject a 12 % step bias, a gradual drift up to 15 %, and a seven-sample replay into a real series. Validate against contextual / orbital indicators. Site and interval are hidden in the final test."</p>
+    </div>
+  </div>
+
+  <h3>How the 100 points are given, and what earns each line</h3>
+  <table>
+    <tr><th style="width:34%">Criterion</th><th style="width:9%">Points</th><th>What wins it for us</th></tr>
+    <tr><td>End-to-end functional prototype</td><td class="num">20</td><td>The live network: 5 sensor VMs → link → base station → dashboard, running for real on separate machines</td></tr>
+    <tr><td><b>Held-out standard attack and evasion</b></td><td class="num">20</td><td>Catch the official attacks on the jury's hidden site and interval. Needs a <b>cold start</b>, <b>blind rehearsals</b> and evasion tests</td></tr>
+    <tr><td>Provenance / security control</td><td class="num">15</td><td>Signatures, sequence numbers and the ledger working live over a real network, with attacks at the link and inside the database</td></tr>
+    <tr><td>Processing and local detection</td><td class="num">15</td><td>One model per station running reading by reading, the <b>neighbour witness</b>, and the <b>Sentinel-2 indicators</b> the test asks for</td></tr>
+    <tr><td>Metrics, efficiency and accessibility</td><td class="num">10</td><td>Detection, false alarms, delay, memory and cost shown live. A dashboard anyone can open on a phone</td></tr>
+    <tr><td>Documentation and reproducibility</td><td class="num">10</td><td>One command starts everything (Docker Compose) on a laptop or in the cloud. Clear README</td></tr>
+    <tr><td>Pitch and technical questions</td><td class="num">10</td><td>A 7-minute story with the live demo inside, a video backup, and rehearsed answers</td></tr>
+  </table>
+  <div class="box warn">
+    <b class="t">Tie-breaks, in order.</b> (1) The <b>held-out attack score</b>, then (2) the <b>lower false-alarm rate</b>. Both are things we can improve this month. A beautiful demo alone does not win a tie.
+  </div>
+  <div class="box tint">
+    <b>Our strategy in one line.</b> Spend about half the effort on the <b>live system and dashboard</b> (45 points plus the pitch). Spend the other half on <b>the hidden test and false alarms</b> (20 points plus both tie-breaks). <b>Neighbouring stations</b> help both halves: a sharper witness and a clearer demo.
+  </div>
+</section>
+
+<!-- ============================================================ 2 PHASE 1 -->
+<section class="page">
+  <h2>2 · What we built in Phase 1, explained simply</h2>
+  <p><b>The problem.</b> A weather station in a farm field is trusted as the "ground truth". Irrigation advice, drought maps and crop insurance are computed from it. If someone adds 12 % to its temperature, the field looks drier and an insurance payout can start, while nothing looks broken.</p>
+  <p><b>Our answer, SensorGuard,</b> checks every reading in three layers:</p>
+
+  <svg viewBox="0 0 720 210" width="86%" style="display:block;margin:0 auto">
+    <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1c4b89"/></marker></defs>
+    <g font-size="12">
+      <rect x="4" y="70" width="88" height="70" fill="#fff" stroke="#1c4b89" stroke-width="1.5"/>
+      <text x="48" y="100" text-anchor="middle" font-weight="700" fill="#1c4b89">Station</text>
+      <text x="48" y="118" text-anchor="middle" fill="#4f73a3">reading</text>
+      <line x1="92" y1="105" x2="118" y2="105" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#a)"/>
+      <rect x="120" y="50" width="160" height="110" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+      <text x="200" y="74" text-anchor="middle" font-size="10" fill="#4f73a3">LAYER 1</text>
+      <text x="200" y="94" text-anchor="middle" font-weight="700" fill="#1c4b89">Provenance</text>
+      <text x="200" y="114" text-anchor="middle">signature + number</text>
+      <text x="200" y="130" text-anchor="middle">+ chained ledger</text>
+      <text x="200" y="150" text-anchor="middle" font-size="10" fill="#c8402a">rejects forged, replayed, rewritten</text>
+      <line x1="280" y1="105" x2="306" y2="105" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#a)"/>
+      <rect x="308" y="50" width="160" height="110" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+      <text x="388" y="74" text-anchor="middle" font-size="10" fill="#4f73a3">LAYER 2</text>
+      <text x="388" y="94" text-anchor="middle" font-weight="700" fill="#1c4b89">Witness</text>
+      <text x="388" y="114" text-anchor="middle">compare with NASA POWER</text>
+      <text x="388" y="130" text-anchor="middle">detectors S and M</text>
+      <rect x="318" y="4" width="140" height="28" fill="#eef3fa" stroke="#1c4b89"/>
+      <text x="388" y="23" text-anchor="middle" font-weight="700" fill="#1c4b89">NASA POWER</text>
+      <line x1="388" y1="32" x2="388" y2="48" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#a)"/>
+      <line x1="468" y1="105" x2="494" y2="105" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#a)"/>
+      <rect x="496" y="50" width="130" height="110" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+      <text x="561" y="74" text-anchor="middle" font-size="10" fill="#4f73a3">LAYER 3</text>
+      <text x="561" y="94" text-anchor="middle" font-weight="700" fill="#1c4b89">Trust &amp; action</text>
+      <text x="561" y="114" text-anchor="middle">probability → trust</text>
+      <text x="561" y="130" text-anchor="middle">4 graded actions</text>
+      <line x1="626" y1="105" x2="652" y2="105" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#a)"/>
+      <rect x="654" y="70" width="62" height="70" fill="#fff" stroke="#1c4b89" stroke-width="1.5"/>
+      <text x="685" y="100" text-anchor="middle" font-weight="700" fill="#1c4b89">Farm</text>
+      <text x="685" y="116" text-anchor="middle" fill="#4f73a3">decision</text>
+      <text x="360" y="195" text-anchor="middle" font-size="11" fill="#4f73a3">Key idea: a signature proves where a reading came from, not that it is true. Only a witness the attacker cannot touch can show a lie.</text>
+    </g>
+  </svg>
+
+  <table>
+    <tr><th style="width:30%">What exists today</th><th>In simple words</th></tr>
+    <tr><td>Layer 1 (<code>trust/</code>)</td><td>Each station has its own Ed25519 key. Every reading is signed, numbered and chained to the one before. Cost: 118 bytes and well under a millisecond per reading.</td></tr>
+    <tr><td>Layer 2 (<code>processing/</code>, <code>detect/</code>)</td><td>Learns the usual gap between the station and NASA POWER for each season. Detector S adds up small daily gaps and finds copied weeks; detector M is a learned model.</td></tr>
+    <tr><td>Layer 3 (<code>detect/</code>, <code>response/</code>)</td><td>Turns the detectors into a calibrated probability of attack per day, then a trust score with four actions: lower the weight, ask for a check, quarantine, alert.</td></tr>
+    <tr><td>Decision (<code>product/</code>)</td><td>30-day water balance → normal / dry / severe drought, with and without the defence.</td></tr>
+    <tr><td>File mode (<code>assess.py</code>)</td><td>Any station file plus coordinates in, the whole defence out. This is what the hidden test will use.</td></tr>
+    <tr><td>Control room (<code>tools/sensorguard_gui.py</code>)</td><td>A desktop app with 4 tabs: assess a file, simulate an attack, run experiments, read the configs.</td></tr>
+    <tr><td>Evaluation</td><td>756 attacked runs on 3 real stations (Arizona, Florida, Kansas), learned on 2021–2023, tested on 2024. 164 automatic tests.</td></tr>
+  </table>
+  <div class="two">
+    <div class="box">
+      <b>Results we will keep quoting</b>
+      <ul>
+        <li><b>100 %</b> of 7-day replays caught on day 1</li>
+        <li><b>90–94 %</b> of steps and drifts caught (12 % of the range); <b>70–81 %</b> (12 % of the value)</li>
+        <li>Wrong farm decisions <b>7.1 % → 4.9 %</b> of days</li>
+        <li>About <b>4.7 false alarms</b> per station-year (detector S)</li>
+      </ul>
+    </div>
+    <div class="box warn">
+      <b class="t">What Phase 1 did not have</b>
+      <ul>
+        <li>Nothing is <b>live</b>: everything reads a finished file</li>
+        <li>No web page: the GUI only runs on our PC, not on phones</li>
+        <li>Station emulator, network link and Sentinel-2 code are <b>empty files</b></li>
+        <li>File mode needs a <b>clean start</b>; tested on only 3 sites and 1 year</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 3 UPGRADES -->
+<section class="page">
+  <h2>3 · What we upgrade, why, and how</h2>
+  <p><span class="tag must">MUST</span> = needed to score well, do these first. <span class="tag should">SHOULD</span> = clear points, do these if the MUSTs are on track. <span class="tag could">COULD</span> = only with spare time.</p>
+  <table>
+    <tr><th style="width:21%">Upgrade</th><th style="width:20%">Why (score line)</th><th>How, in simple steps</th></tr>
+    <tr><td><span class="tag must">MUST</span><br><b>U1 · Station network</b></td><td>End-to-end 20, provenance 15</td><td>
+      <b>One VM per sensor:</b> each plays a real Kansas Mesonet station (2024, one day per second), signs every reading with its own key and sends it.
+      <b>Link:</b> passes readings on, and can tamper with them on command.
+      <b>Base station (server):</b> receives every reading, checks it (layer 1) and stores it in the ledger.</td></tr>
+    <tr><td><span class="tag must">MUST</span><br><b>U2 · Live scorer, one model per station</b></td><td>Processing and detection 15</td><td>On the base station, each station gets <b>its own model, trained on its own clean past</b> (2021–2023), plus its own calibration against NASA POWER. Then each new day is scored in milliseconds. The code already keeps learning and scoring apart (<code>statistical.fit</code> / <code>score</code>).</td></tr>
+    <tr><td><span class="tag must">MUST</span><br><b>U10 · Neighbour witness</b></td><td>Small attacks (our limit no. 1), false alarms (tie-break 2)</td><td>For each station, predict today's value from its nearby <b>trusted</b> neighbours (their median, corrected by the usual offset). A station that disagrees with its neighbours and with NASA POWER is suspicious. If all of them move together, it is real weather. Section 5 shows this witness is <b>2–3 times sharper</b> than NASA POWER here.</td></tr>
+    <tr><td><span class="tag must">MUST</span><br><b>U3 · Phone dashboard</b></td><td>Accessibility 10, pitch 10</td><td>A phone-sized web page: a <b>map of the stations coloured by trust</b>, a chart of station vs witnesses, an event feed and the decision. It updates live. A separate <b>control page</b> with a password holds the attack buttons.</td></tr>
+    <tr><td><span class="tag must">MUST</span><br><b>U4 · Ready for the hidden site</b></td><td>Held-out attack 20 + tie-break 1</td><td>
+      <b>Cold start:</b> a station with no clean past learns "normal" from NASA POWER's long-term climate and its neighbours (Konza Prairie, which started in October 2023, is our real test case).
+      <b>Two held-out sites</b> we never tune on, and <b>two blind rehearsals</b>. The jury's file may come with no neighbours, so this must also work on NASA POWER and Sentinel-2 alone.</td></tr>
+    <tr><td><span class="tag must">MUST</span><br><b>U5 · One command</b></td><td>Docs and reproducibility 10</td><td><b>Docker Compose</b>: <code>docker compose up</code> runs the same sensors and base station on a laptop, in VMware or on Vultr. Update the README. Fix the figure-script bug (drift drawn at 12 %).</td></tr>
+    <tr><td><span class="tag must">MUST</span><br><b>U6 · Pitch</b></td><td>Pitch 10</td><td>Extend the 5-minute deck to 7 minutes with a 90-second live demo. Record the demo as a backup. Rehearse the Q&amp;A.</td></tr>
+    <tr><td><span class="tag should">SHOULD</span><br><b>U7 · Sentinel-2</b></td><td>Processing 15; the test names "orbital indicators"</td><td>For each station and clear Sentinel-2 day, compute cloud cover and vegetation (NDVI) around it, as a third witness: "the station claims full sun, the satellite sees clouds".</td></tr>
+    <tr><td><span class="tag should">SHOULD</span><br><b>U8 · Fewer false alarms</b></td><td>Tie-break 2</td><td>Set alarm limits on many more clean station-years. The 5-station group alone gives 15 station-years for 2021–2023.</td></tr>
+    <tr><td><span class="tag should">SHOULD</span><br><b>U9 · Evasion</b></td><td>Held-out and evasion 20</td><td>Run the evasions left untested in Phase 1 (E3, E4, E8), including "attack two neighbours at once", and report honestly how far an attacker gets.</td></tr>
+    <tr><td><span class="tag could">COULD</span><br><b>U11 · Extreme weather</b></td><td>False alarms</td><td>A wider "normal" range on extreme-weather days.</td></tr>
+  </table>
+  <p class="small">Not planned: special hardware (a secure chip). The rules say it earns no score advantage, and a software trust anchor is fully valid.</p>
+</section>
+
+<!-- ============================================================ 4 ARCHITECTURE -->
+<section class="page">
+  <h2>4 · The whole Phase 2 architecture</h2>
+  <p>Each <b>sensor VM</b> is one weather station in the field. They all report to the <b>base station</b>, our server, which judges every reading. The jury's phones only <b>read</b>.</p>
+  <svg viewBox="0 0 720 380" width="96%" style="display:block;margin:0 auto">
+    <defs>
+      <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1c4b89"/></marker>
+      <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c8402a"/></marker>
+    </defs>
+    <g font-size="11">
+      <text x="70" y="14" text-anchor="middle" font-weight="700" fill="#1c4b89">SENSOR VMs</text>
+      <g>
+        <rect x="4" y="22" width="132" height="34" fill="#fff" stroke="#1c4b89" stroke-width="1.6"/><text x="12" y="37" font-weight="700" fill="#1c4b89">Manhattan</text><text x="12" y="50" font-size="9">measure · sign · send</text>
+        <rect x="4" y="62" width="132" height="34" fill="#fff" stroke="#1c4b89" stroke-width="1.6"/><text x="12" y="77" font-weight="700" fill="#1c4b89">Rocky Ford</text><text x="12" y="90" font-size="9">measure · sign · send</text>
+        <rect x="4" y="102" width="132" height="34" fill="#fff" stroke="#1c4b89" stroke-width="1.6"/><text x="12" y="117" font-weight="700" fill="#1c4b89">Ashland Bottoms</text><text x="12" y="130" font-size="9">measure · sign · send</text>
+        <rect x="4" y="142" width="132" height="34" fill="#fff" stroke="#1c4b89" stroke-width="1.6"/><text x="12" y="157" font-weight="700" fill="#1c4b89">Rock Springs</text><text x="12" y="170" font-size="9">measure · sign · send</text>
+        <rect x="4" y="182" width="132" height="34" fill="#fff" stroke="#1c4b89" stroke-width="1.6"/><text x="12" y="197" font-weight="700" fill="#1c4b89">Clay</text><text x="12" y="210" font-size="9">measure · sign · send</text>
+        <rect x="4" y="222" width="132" height="34" fill="#fff" stroke="#1c4b89" stroke-width="1.4" stroke-dasharray="4 3"/><text x="12" y="237" font-weight="700" fill="#4f73a3">Konza Prairie</text><text x="12" y="250" font-size="9" fill="#4f73a3">new station: cold start</text>
+      </g>
+      <rect x="4" y="266" width="132" height="30" fill="#fbe4df" stroke="#c8402a"/>
+      <text x="70" y="279" text-anchor="middle" fill="#c8402a" font-weight="700" font-size="10">P1 switch on each sensor</text>
+      <text x="70" y="291" text-anchor="middle" fill="#c8402a" font-size="9">step · drift · replay</text>
+      <path d="M136,39 L170,140 M136,79 L170,140 M136,119 L170,140 M136,159 L170,140 M136,199 L170,140 M136,239 L170,140" stroke="#1c4b89" stroke-width="1.2" fill="none"/>
+      <rect x="172" y="104" width="96" height="76" fill="#fff" stroke="#1c4b89" stroke-width="1.8"/>
+      <text x="220" y="122" text-anchor="middle" font-weight="700" fill="#1c4b89">LINK</text>
+      <rect x="180" y="132" width="80" height="40" fill="#fbe4df" stroke="#c8402a"/>
+      <text x="220" y="148" text-anchor="middle" fill="#c8402a" font-weight="700" font-size="10">P2 attack</text>
+      <text x="220" y="162" text-anchor="middle" fill="#c8402a" font-size="9">change·replay·forge</text>
+      <line x1="268" y1="142" x2="294" y2="142" stroke="#1c4b89" stroke-width="2" marker-end="url(#b)"/>
+      <rect x="296" y="8" width="420" height="270" fill="#eef3fa" stroke="#1c4b89" stroke-width="2"/>
+      <text x="506" y="26" text-anchor="middle" font-weight="700" fill="#1c4b89">BASE STATION (SensorGuard server)</text>
+      <rect x="306" y="36" width="130" height="50" fill="#fff" stroke="#1c4b89"/>
+      <text x="371" y="54" text-anchor="middle" font-weight="700" fill="#1c4b89">① Layer 1</text>
+      <text x="371" y="69" text-anchor="middle" font-size="9">signature · number · ledger</text>
+      <text x="371" y="80" text-anchor="middle" font-size="9" fill="#c8402a">P3: rewrite → chain breaks</text>
+      <line x1="436" y1="61" x2="450" y2="61" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#b)"/>
+      <rect x="452" y="36" width="254" height="98" fill="#fff" stroke="#1c4b89"/>
+      <text x="579" y="54" text-anchor="middle" font-weight="700" fill="#1c4b89">② Per-station checks (for station i)</text>
+      <text x="462" y="72" font-size="10">a · gap to NASA POWER (its grid cell)</text>
+      <text x="462" y="87" font-size="10">b · Sentinel-2: clouds, vegetation (U7)</text>
+      <text x="462" y="102" font-size="10">c · its own model, trained on its own past</text>
+      <text x="462" y="120" font-size="9" fill="#4f73a3">one calibration + one model per station</text>
+      <line x1="579" y1="134" x2="579" y2="146" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#b)"/>
+      <rect x="452" y="148" width="254" height="48" fill="#fff" stroke="#1c4b89" stroke-width="1.8"/>
+      <text x="579" y="166" text-anchor="middle" font-weight="700" fill="#1c4b89">③ Neighbour check (U10)</text>
+      <text x="579" y="182" text-anchor="middle" font-size="10">station i vs median of its trusted neighbours</text>
+      <line x1="579" y1="196" x2="579" y2="208" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#b)"/>
+      <rect x="452" y="210" width="254" height="58" fill="#fff" stroke="#1c4b89"/>
+      <text x="579" y="228" text-anchor="middle" font-weight="700" fill="#1c4b89">④ Fusion → trust → action</text>
+      <text x="579" y="244" text-anchor="middle" font-size="10">probability per station per day, trust score,</text>
+      <text x="579" y="258" text-anchor="middle" font-size="10">de-weight · check · quarantine · alert</text>
+      <rect x="306" y="150" width="130" height="58" fill="#fff" stroke="#1c4b89"/>
+      <text x="371" y="168" text-anchor="middle" font-weight="700" fill="#1c4b89">Cached data</text>
+      <text x="371" y="183" text-anchor="middle" font-size="9">NASA POWER, Sentinel-2,</text>
+      <text x="371" y="196" text-anchor="middle" font-size="9">models per station</text>
+      <rect x="306" y="216" width="130" height="52" fill="#fff" stroke="#1c4b89"/>
+      <text x="371" y="234" text-anchor="middle" font-weight="700" fill="#1c4b89">⑤ Web server</text>
+      <text x="371" y="249" text-anchor="middle" font-size="9">network map, charts,</text>
+      <text x="371" y="261" text-anchor="middle" font-size="9">events (live, SSE)</text>
+      <line x1="452" y1="240" x2="438" y2="240" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#b)"/>
+      <line x1="371" y1="268" x2="371" y2="300" stroke="#1c4b89" stroke-width="2" marker-end="url(#b)"/>
+      <rect x="296" y="302" width="170" height="54" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+      <text x="381" y="321" text-anchor="middle" font-weight="700" fill="#1c4b89">JURY PHONES</text>
+      <text x="381" y="337" text-anchor="middle" font-size="10">QR code · read-only map,</text>
+      <text x="381" y="350" text-anchor="middle" font-size="10">charts, events, decision</text>
+      <rect x="520" y="302" width="196" height="54" fill="#fff" stroke="#c8402a" stroke-width="2"/>
+      <text x="618" y="321" text-anchor="middle" font-weight="700" fill="#c8402a">OUR CONTROL PAGE</text>
+      <text x="618" y="337" text-anchor="middle" font-size="10">password · start, speed, reset</text>
+      <text x="618" y="350" text-anchor="middle" font-size="10">attacks P1 / P2 / P3</text>
+      <path d="M600,356 V372 H70 V300" fill="none" stroke="#c8402a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#r)"/><text x="200" y="368" font-size="9" fill="#c8402a">commands to the sensors (P1)</text>
+      <path d="M560,302 L560,280" fill="none" stroke="#c8402a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#r)"/>
+    </g>
+  </svg>
+  <div class="box warn">
+    <b class="t">One security rule: the models run on the base station, never on the sensor.</b>
+    In the hardest attack (P1), the attacker controls the sensor itself. A sensor that judged itself could also lie about its verdict ("all fine"). So the sensor only <b>measures, signs and sends</b>. The model "trained on the station's own past" lives on the base station, where the attacker cannot reach it.
+  </div>
+  <h3>One reading's journey</h3>
+  <ol>
+    <li>A <b>sensor VM</b> takes the next day of its real station data, packs it into a 139-byte record with a sequence number, signs it with its own key, and sends it.</li>
+    <li>The <b>link</b> forwards it, or tampers with it if we pressed a P2 button.</li>
+    <li><b>Layer 1</b> on the base station checks the signature, certificate and number. A bad record is rejected (red in the event feed). A good one goes into the hash-chained ledger.</li>
+    <li>The <b>per-station checks</b> compare it with NASA POWER, Sentinel-2 (when a clear image exists) and the station's own model. The <b>neighbour check</b> compares it with the other trusted stations of the same day.</li>
+    <li><b>Fusion</b> turns everything into a probability, then a trust score and an action. The new state reaches every phone within a second.</li>
+  </ol>
+  <p class="small">Tools: Python FastAPI (server), Server-Sent Events (live updates), SQLite (ledger and events), uPlot or Chart.js (charts), Docker Compose (packaging), Caddy (free HTTPS in the cloud). The demo never depends on NASA's website: all reference data is cached in advance with SHA-256 checksums.</p>
+</section>
+
+<!-- ============================================================ 5 STATION GROUP -->
+<section class="page">
+  <h2>5 · Our station group: the neighbours we checked</h2>
+  <p>A neighbour check needs stations <b>close together</b>. Our Phase 1 stations (Arizona, Florida, Kansas) are more than 1,000 km apart. We searched the <b>Kansas Mesonet</b> (132 stations, with coordinates) and kept the group around <b>Manhattan</b>, our Phase 1 Kansas station, so its data and calibration are reused.</p>
+  <div class="two" style="grid-template-columns: 0.8fr 1.2fr; align-items:start">
+    <svg viewBox="0 0 380 372" width="100%">
+      <g font-size="11">
+        <rect x="1" y="1" width="378" height="370" fill="#fbfcfe" stroke="#c9d7ea"/>
+        <circle cx="300" cy="150" r="50" fill="none" stroke="#9db4d6" stroke-dasharray="4 4"/>
+        <text x="300" y="96" text-anchor="middle" font-size="9" fill="#4f73a3">10 km</text>
+        <circle cx="300" cy="150" r="250" fill="none" stroke="#c9d7ea" stroke-dasharray="4 4"/>
+        <text x="96" y="262" font-size="9" fill="#8a97ab">50 km</text>
+        <line x1="300" y1="150" x2="305" y2="137" stroke="#c9d7ea"/><line x1="300" y1="150" x2="280.5" y2="196" stroke="#c9d7ea"/>
+        <line x1="300" y1="150" x2="166" y2="339.5" stroke="#c9d7ea"/><line x1="300" y1="150" x2="63.5" y2="34" stroke="#c9d7ea"/>
+        <circle cx="300" cy="150" r="7" fill="#1c4b89"/><text x="250" y="154" text-anchor="end" font-weight="700" fill="#1c4b89">Manhattan</text>
+        <line x1="252" y1="150" x2="292" y2="150" stroke="#1c4b89" stroke-width=".8"/>
+        <circle cx="305" cy="137" r="6" fill="#1c4b89"/><text x="314" y="128" font-weight="700" fill="#1c4b89">Rocky Ford</text>
+        <circle cx="280.5" cy="196" r="6" fill="#1c4b89"/><text x="200" y="206" text-anchor="end" font-weight="700" fill="#1c4b89">Ashland Bottoms</text>
+        <line x1="202" y1="202" x2="274" y2="197" stroke="#1c4b89" stroke-width=".8"/>
+        <circle cx="320" cy="216.5" r="6" fill="#fff" stroke="#1c4b89" stroke-width="2"/><text x="330" y="226" fill="#4f73a3">Konza</text><text x="330" y="239" font-size="9" fill="#4f73a3">(new, 2023)</text>
+        <circle cx="166" cy="339.5" r="6" fill="#1c4b89"/><text x="176" y="344" font-weight="700" fill="#1c4b89">Rock Springs</text>
+        <circle cx="63.5" cy="34" r="6" fill="#1c4b89"/><text x="73" y="30" font-weight="700" fill="#1c4b89">Clay</text>
+        <path d="M352,20 l0,26 M352,20 l-5,9 M352,20 l5,9" stroke="#1c4b89" stroke-width="1.5" fill="none"/><text x="352" y="60" text-anchor="middle" font-size="10" fill="#1c4b89">N</text>
+        <line x1="20" y1="355" x2="70" y2="355" stroke="#1c4b89" stroke-width="2"/><text x="45" y="349" text-anchor="middle" font-size="9">10 km</text>
+      </g>
+    </svg>
+    <div>
+      <table>
+        <tr><th>Station</th><th>From Manhattan</th><th>Height</th><th>Data 2021–24</th></tr>
+        <tr><td><b>Manhattan</b></td><td>0 km</td><td>332 m</td><td>≈ 100 %</td></tr>
+        <tr><td><b>Rocky Ford</b></td><td>2.7 km</td><td>318 m</td><td>100 %</td></tr>
+        <tr><td><b>Ashland Bottoms</b></td><td>10 km</td><td>325 m</td><td>≈ 100 %</td></tr>
+        <tr><td><b>Rock Springs</b></td><td>47 km</td><td>374 m</td><td>100 %</td></tr>
+        <tr><td><b>Clay</b></td><td>53 km</td><td>388 m</td><td>≈ 99–100 %</td></tr>
+        <tr><td>Konza Prairie</td><td>14 km</td><td>436 m</td><td>from 7 Oct 2023</td></tr>
+      </table>
+      <p class="small">Data: all five variables, daily. "Data" = share of days present. Alma 5SE (43 km) returned no data. The denser group in central Kansas (around Harvey) has too many gaps, so we dropped it.</p>
+      <div class="box tint" style="margin-top:4pt"><b>Five complete stations</b> = five sensor VMs. <b>Konza Prairie</b> only starts in October 2023: a real "new station" for testing the <b>cold start</b>.</div>
+    </div>
+  </div>
+
+  <h3>Is a neighbour a better witness than NASA POWER? We measured it</h3>
+  <p>For each station and variable we measured the natural day-to-day gap to each witness on clean 2024 data, after removing the usual monthly offset learned on 2021–2023 (the same idea as Phase 1). The smaller the natural gap, the smaller the attack we can see. The table shows how big a <b>12 % step</b> looks against that gap; bigger is easier to catch. Values are the median over the 5 stations; each station is compared with the median of the other 4.</p>
+  <table>
+    <tr><th>Variable</th><th>Correlation with NASA POWER</th><th>Correlation with neighbours</th><th>12 % step, in natural gaps: NASA POWER</th><th>… neighbours</th><th>Neighbours are</th></tr>
+    <tr><td><b>Temperature</b></td><td>0.992</td><td>0.999</td><td>1.7</td><td><b>3.8</b></td><td><b>2.3× sharper</b></td></tr>
+    <tr><td><b>Humidity</b></td><td>0.72</td><td>0.98</td><td>1.05</td><td><b>2.9</b></td><td><b>2.9× sharper</b></td></tr>
+    <tr><td><b>Solar</b></td><td>0.983</td><td>0.993</td><td>1.95</td><td><b>2.7</b></td><td>1.6× sharper</td></tr>
+    <tr><td>Wind</td><td>0.89</td><td>0.90</td><td>0.55</td><td>0.70</td><td>1.2× (little gain)</td></tr>
+  </table>
+  <div class="two">
+    <div class="box"><b>What this means</b><ul>
+      <li>Against neighbours, a 12 % temperature attack is about <b>4 natural gaps</b> tall, not 1.7. Humidity, our hardest variable, gains the most.</li>
+      <li>Four of the five stations get <b>exactly the same</b> NASA POWER temperature and humidity (one grid cell). NASA POWER cannot tell them apart; neighbours can.</li>
+    </ul></div>
+    <div class="box warn"><b class="t">Honest limits of this check</b><ul>
+      <li>A quick measure, not yet a detection test: U10 re-runs the official attacks with neighbours.</li>
+      <li>Wind barely improves, so wind attacks stay hard.</li>
+      <li>The jury's hidden file may have no neighbours: the system must still work without them.</li>
+      <li>Check the Kansas Mesonet data policy and cite it.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ============================================================ 6 VULTR -->
+<section class="page">
+  <h2>6 · Deployment A: Vultr cloud servers</h2>
+  <p><b>Idea:</b> rent one small Linux VM per sensor and one for the base station, in different cities, so readings really travel over the internet. The jury's phones use their own mobile data, so <b>the venue Wi-Fi does not matter for them</b>.</p>
+  <svg viewBox="0 0 720 240" width="94%" style="display:block;margin:0 auto">
+    <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1c4b89"/></marker></defs>
+    <g font-size="11">
+      <ellipse cx="360" cy="115" rx="110" ry="52" fill="#eef3fa" stroke="#9db4d6" stroke-dasharray="6 4"/>
+      <text x="360" y="111" text-anchor="middle" font-weight="700" fill="#4f73a3">INTERNET</text>
+      <text x="360" y="127" text-anchor="middle" font-size="10" fill="#4f73a3">HTTPS everywhere</text>
+      <g fill="#fff" stroke="#1c4b89" stroke-width="1.6">
+        <rect x="10" y="20" width="200" height="30"/><rect x="10" y="56" width="200" height="30"/><rect x="10" y="92" width="200" height="30"/><rect x="10" y="128" width="200" height="30"/><rect x="10" y="164" width="200" height="30"/>
+      </g>
+      <g font-size="10"><text x="18" y="39"><tspan font-weight="700" fill="#1c4b89">VM 1 · Manhattan</tspan> · smallest plan</text>
+      <text x="18" y="75"><tspan font-weight="700" fill="#1c4b89">VM 2 · Rocky Ford</tspan></text>
+      <text x="18" y="111"><tspan font-weight="700" fill="#1c4b89">VM 3 · Ashland Bottoms</tspan></text>
+      <text x="18" y="147"><tspan font-weight="700" fill="#1c4b89">VM 4 · Rock Springs</tspan></text>
+      <text x="18" y="183"><tspan font-weight="700" fill="#1c4b89">VM 5 · Clay</tspan></text></g>
+      <text x="110" y="212" text-anchor="middle" font-size="9" fill="#4f73a3">each: sensor + link · SSH only, key only</text>
+      <line x1="210" y1="107" x2="248" y2="112" stroke="#1c4b89" stroke-width="2" marker-end="url(#c)"/>
+      <rect x="510" y="50" width="200" height="130" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+      <text x="610" y="70" text-anchor="middle" font-weight="700" fill="#1c4b89">VM 6 · base station</text>
+      <text x="520" y="90" font-size="10">another city, e.g. Paris</text>
+      <text x="520" y="106" font-size="10">1–2 vCPU, 2 GB RAM, Ubuntu</text>
+      <text x="520" y="122" font-size="10">SensorGuard + Caddy (HTTPS)</text>
+      <text x="520" y="138" font-size="10">open: 443, 80 · SSH: our IPs</text>
+      <text x="520" y="154" font-size="10">models for all 5 stations</text>
+      <line x1="470" y1="115" x2="508" y2="115" stroke="#1c4b89" stroke-width="2" marker-end="url(#c)"/>
+      <rect x="300" y="190" width="120" height="44" fill="#fff" stroke="#1c4b89"/>
+      <text x="360" y="208" text-anchor="middle" font-weight="700" fill="#1c4b89">Jury phones</text>
+      <text x="360" y="224" text-anchor="middle" font-size="10">mobile data + QR</text>
+      <line x1="360" y1="188" x2="360" y2="170" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#c)"/>
+      <rect x="440" y="190" width="150" height="44" fill="#fff" stroke="#c8402a"/>
+      <text x="515" y="208" text-anchor="middle" font-weight="700" fill="#c8402a">Presenter</text>
+      <text x="515" y="224" text-anchor="middle" font-size="10">control page (password)</text>
+    </g>
+  </svg>
+  <h3>Setup, step by step</h3>
+  <ol>
+    <li>Create a Vultr account. Add an <b>SSH key</b>; do not use passwords to log in.</li>
+    <li>Create <b>5 sensor VMs</b> on the smallest plan and <b>1 base-station VM</b> (2 GB RAM), Ubuntu 24.04 LTS, in European cities close to Tunisia (for example Frankfurt for the sensors, Paris for the base station).</li>
+    <li>Turn on the <b>Vultr firewall</b>. Base station: ports 80 and 443 open, port 22 from our IPs only. Sensors: port 22 only.</li>
+    <li>Install Docker on all of them (one script), then <code>git clone</code> our repository.</li>
+    <li>Each sensor gets its own <code>.env</code>: its station name and <b>its own private key</b>. The keys stay on the VMs and are never committed.</li>
+    <li>Give the base station a name for HTTPS: a cheap domain, or a free name such as <code>&lt;ip&gt;.sslip.io</code>. Caddy then gets the certificate by itself.</li>
+    <li>Start: <code>docker compose up -d</code> on each VM. Check the dashboard on 3 different phones.</li>
+    <li><b>Snapshot</b> every VM when it all works, and keep a one-command redeploy script.</li>
+    <li>Put the QR code of <code>https://&lt;base-station&gt;/live</code> on the pitch slide.</li>
+    <li>After the final: delete the VMs and snapshots so billing stops.</li>
+  </ol>
+  <div class="two">
+    <div class="box"><b>Good</b><ul>
+      <li>"Each box is a station in the field" is easy to see and to explain</li>
+      <li>The jury needs no Wi-Fi: one QR code on mobile data</li>
+      <li>Real internet links: provenance shown for real</li>
+      <li>Cheap: small plans are billed by the hour. 6 small VMs for a few weeks cost little; check the current price on vultr.com</li>
+      <li><b>Cheaper option:</b> 2 sensor VMs, each running 2–3 station containers</li>
+    </ul></div>
+    <div class="box warn"><b class="t">Watch out</b><ul>
+      <li>Our control page needs internet: use a phone on mobile data if the venue Wi-Fi fails</li>
+      <li>Public addresses get scanned by bots: firewall, key-only SSH, password, rate limits</li>
+      <li>6 machines to keep identical: deploy with one script, never by hand</li>
+      <li>Cloud is not scored by itself: the README must also show the laptop run</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ============================================================ 7 VMWARE -->
+<section class="page">
+  <h2>7 · Deployment B: our own PCs with VMware</h2>
+  <p><b>Idea:</b> the same sensors and base station as VMware virtual machines on our laptops. <b>VMware Workstation Pro</b> is free for personal use. No cloud, no payment, and it works even with no internet.</p>
+  <svg viewBox="0 0 720 260" width="94%" style="display:block;margin:0 auto">
+    <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1c4b89"/></marker></defs>
+    <g font-size="11">
+      <rect x="8" y="10" width="200" height="200" fill="#eef3fa" stroke="#1c4b89" stroke-width="2"/>
+      <text x="108" y="28" text-anchor="middle" font-weight="700" fill="#1c4b89">Laptop A · sensors</text>
+      <g fill="#fff" stroke="#1c4b89"><rect x="20" y="38" width="176" height="26"/><rect x="20" y="68" width="176" height="26"/><rect x="20" y="98" width="176" height="26"/><rect x="20" y="128" width="176" height="26"/><rect x="20" y="158" width="176" height="26"/></g>
+      <g font-size="10"><text x="28" y="55">VM Manhattan · 1 GB</text><text x="28" y="85">VM Rocky Ford · 1 GB</text><text x="28" y="115">VM Ashland Bottoms · 1 GB</text><text x="28" y="145">VM Rock Springs · 1 GB</text><text x="28" y="175">VM Clay · 1 GB</text></g>
+      <text x="108" y="202" text-anchor="middle" font-size="9" fill="#4f73a3">Ubuntu Server, no desktop · bridged</text>
+      <rect x="240" y="50" width="150" height="110" fill="#eef3fa" stroke="#1c4b89" stroke-width="2"/>
+      <text x="315" y="68" text-anchor="middle" font-weight="700" fill="#1c4b89">Laptop B · base</text>
+      <rect x="252" y="78" width="126" height="70" fill="#fff" stroke="#1c4b89"/>
+      <text x="315" y="96" text-anchor="middle" font-size="10" font-weight="700" fill="#1c4b89">VM base station</text>
+      <text x="315" y="112" text-anchor="middle" font-size="10">2–4 GB RAM</text>
+      <text x="315" y="126" text-anchor="middle" font-size="10">SensorGuard + web</text>
+      <text x="315" y="140" text-anchor="middle" font-size="10">fixed IP 192.168.8.20</text>
+      <rect x="430" y="70" width="130" height="80" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+      <text x="495" y="92" text-anchor="middle" font-weight="700" fill="#1c4b89">Our own Wi-Fi</text>
+      <text x="495" y="110" text-anchor="middle" font-size="10">travel router or</text>
+      <text x="495" y="124" text-anchor="middle" font-size="10">phone hotspot</text>
+      <text x="495" y="138" text-anchor="middle" font-size="10">192.168.8.x</text>
+      <line x1="208" y1="110" x2="428" y2="110" stroke="#1c4b89" stroke-width="2" marker-end="url(#d)"/>
+      <line x1="390" y1="110" x2="428" y2="110" stroke="#1c4b89" stroke-width="2"/>
+      <rect x="595" y="40" width="118" height="54" fill="#fff" stroke="#1c4b89"/>
+      <text x="654" y="60" text-anchor="middle" font-weight="700" fill="#1c4b89">Jury phones</text>
+      <text x="654" y="76" text-anchor="middle" font-size="10">join our Wi-Fi,</text>
+      <text x="654" y="88" text-anchor="middle" font-size="10">then scan the QR</text>
+      <rect x="595" y="126" width="118" height="54" fill="#fff" stroke="#c8402a"/>
+      <text x="654" y="146" text-anchor="middle" font-weight="700" fill="#c8402a">Presenter</text>
+      <text x="654" y="162" text-anchor="middle" font-size="10">control page</text>
+      <line x1="560" y1="98" x2="593" y2="74" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#d)"/>
+      <line x1="560" y1="122" x2="593" y2="148" stroke="#1c4b89" stroke-width="1.5" marker-end="url(#d)"/>
+      <rect x="240" y="196" width="470" height="56" fill="#fff" stroke="#9db4d6" stroke-dasharray="5 4"/>
+      <text x="475" y="216" text-anchor="middle" font-weight="700" fill="#4f73a3">One laptop only? Put all 6 VMs on it (about 8–10 GB RAM), or run the</text>
+      <text x="475" y="232" text-anchor="middle" font-size="10">5 sensors as containers in 1 VM. Optional: a free Cloudflare Tunnel lets phones use mobile data,</text>
+      <text x="475" y="246" text-anchor="middle" font-size="10">but the laptop then needs internet.</text>
+    </g>
+  </svg>
+  <h3>Setup, step by step</h3>
+  <ol>
+    <li>Install VMware Workstation Pro. Create one small <b>Ubuntu Server</b> VM (no desktop, 1 GB RAM) and set it up once. Then <b>clone</b> it 5 times for the sensors. Create the base-station VM with 2–4 GB.</li>
+    <li>Set every VM's network to <b>Bridged</b>, so each one appears as its own device on the Wi-Fi, like a real station. (NAT also works, but needs port forwarding.)</li>
+    <li>Install Docker and run <code>docker compose up -d</code>: the <b>same files</b> as on Vultr. Each sensor VM gets its own station name and key in its <code>.env</code>.</li>
+    <li>Give the base station a <b>fixed address</b> on the router (DHCP reservation), so the QR code never changes: <code>http://192.168.8.20:8080/live</code>.</li>
+    <li>For the pitch, bring <b>our own Wi-Fi</b> (travel router or hotspot). Put a Wi-Fi QR code next to the dashboard QR code.</li>
+    <li>Snapshot every VM when the demo works.</li>
+  </ol>
+  <div class="two">
+    <div class="box"><b>Good</b><ul>
+      <li>Free, and fully under our control</li>
+      <li>Works with no internet at all (own router)</li>
+      <li>Best place to develop and rehearse: break things, restore snapshots</li>
+      <li>Two laptops = a real network we can even unplug live</li>
+    </ul></div>
+    <div class="box warn"><b class="t">Watch out</b><ul>
+      <li>The jury must <b>join our Wi-Fi first</b>, and some phones refuse a Wi-Fi without internet</li>
+      <li><b>Venue Wi-Fi usually blocks phone-to-laptop traffic</b> ("client isolation")</li>
+      <li>A phone hotspot accepts only about 10 devices</li>
+      <li>6 VMs need RAM: a 16 GB laptop for all of them, or split over 2 laptops</li>
+      <li>No HTTPS on a local address (fine for a read-only page)</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ============================================================ 8 CHOICE -->
+<section class="page">
+  <h2>8 · A or B? Our choice, and the backups</h2>
+  <table>
+    <tr><th style="width:30%">Question</th><th style="width:35%">A · Vultr</th><th>B · VMware on our PCs</th></tr>
+    <tr><td>How does the jury open it?</td><td>Scan one QR code, done</td><td>Join our Wi-Fi, then scan</td></tr>
+    <tr><td>Needs venue internet?</td><td>Only for our control page (or use a phone)</td><td>No (own router)</td></tr>
+    <tr><td>Machines</td><td>5 sensor VMs + 1 base station</td><td>5 small VMs + 1 base, on 1–2 laptops</td></tr>
+    <tr><td>Cost</td><td>Small, billed by the hour</td><td>Free</td></tr>
+    <tr><td>Real network between machines</td><td>Yes, between cities</td><td>Yes, over our Wi-Fi</td></tr>
+    <tr><td>Set-up effort</td><td>Medium (firewall, HTTPS, 6 VMs by script)</td><td>Low to medium (clone VMs, router)</td></tr>
+    <tr><td>Biggest risk</td><td>No internet for the presenter</td><td>Phones cannot reach the laptop</td></tr>
+    <tr><td>Best use</td><td><b>The pitch</b></td><td><b>Development, rehearsal, and the backup on stage</b></td></tr>
+  </table>
+  <div class="box tint">
+    <b>Our recommendation: use both.</b> They run the <b>same Docker Compose files</b>, so the work is done once.
+    <ol style="margin-top:4pt">
+      <li><b>Main:</b> Vultr. The jury scans the QR code on mobile data.</li>
+      <li><b>Backup 1:</b> VMware on our laptops, with our own travel router, already running before the pitch.</li>
+      <li><b>Backup 2:</b> a recorded video of the same demo, inside the slides.</li>
+      <li><b>For the jury's reproducibility:</b> <code>docker compose up</code> runs everything on one laptop, as written in the README.</li>
+    </ol>
+  </div>
+  <h3>The one file that makes every setup work</h3>
+  <p>One <code>docker-compose.yml</code> describes the services <code>sensor</code>, <code>link</code> and <code>base</code>. A short <code>.env</code> file on each machine says what it is:</p>
+  <table>
+    <tr><th>Setting</th><th>One laptop</th><th>VMware VMs</th><th>Vultr VMs</th></tr>
+    <tr><td><code>ROLE</code></td><td>all</td><td>sensor (×5) / base (×1)</td><td>sensor (×5) / base (×1)</td></tr>
+    <tr><td><code>STATION</code> (sensors)</td><td>all 5, as 5 containers</td><td colspan="2">one per VM: Manhattan, Rocky Ford, Ashland Bottoms, Rock Springs, Clay</td></tr>
+    <tr><td><code>BASE_URL</code></td><td><code>http://base:8000</code></td><td><code>http://192.168.8.20:8000</code></td><td><code>https://&lt;name&gt;.sslip.io</code></td></tr>
+    <tr><td><code>DAYS_PER_SECOND</code></td><td colspan="3">1 for the pitch, 20 to test a whole year quickly</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 9 DEMO -->
+<section class="page">
+  <h2>9 · The live demo, second by second</h2>
+  <p>The demo lasts about <b>90 seconds</b> inside the 7-minute pitch. The data is real: 2024, five Kansas Mesonet stations around Manhattan, one per sensor VM. The attacks are the official ones. Time runs at <b>one day per second</b>.</p>
+  <table>
+    <tr><th style="width:11%">Time</th><th style="width:34%">We do</th><th>The jury sees on their phone</th></tr>
+    <tr><td>0:00</td><td>Show the QR code. "Please open it."</td><td>A map with 5 stations, all <b style="color:var(--green)">green</b>. The station lines and NASA POWER move together</td></tr>
+    <tr><td>0:15</td><td>Point at a real weather change (a cold front or a hot week)</td><td>All 5 stations move <b>together</b>. No alarm: "real weather moves everyone"</td></tr>
+    <tr><td>0:25</td><td>Press <b>P2 · change a value on the link</b> of Rocky Ford</td><td>Red events: "REJECTED: signature does not match". The map stays green</td></tr>
+    <tr><td>0:35</td><td>Press <b>P1 · drift at Ashland Bottoms</b> (+15 %, official size)</td><td>Its readings are still accepted (validly signed), but its line leaves NASA POWER <b>and</b> its 4 neighbours</td></tr>
+    <tr><td>0:35–1:10</td><td>"Signed, but not true. And its neighbours disagree."</td><td><b>Only Ashland Bottoms</b> turns <b style="color:#b8860b">yellow</b> (verification request), then <b style="color:var(--red)">red</b>: "QUARANTINE + ALERT". Its 4 neighbours stay green</td></tr>
+    <tr><td>1:10</td><td>Press <b>P3 · rewrite a stored reading</b></td><td>"LEDGER BROKEN at entry #…": the database change is caught</td></tr>
+    <tr><td>1:20</td><td>Press <b>stop attack</b></td><td>Trust slowly recovers. The decision panel shows the drought decision with and without SensorGuard</td></tr>
+  </table>
+  <div class="box">
+    <b>Rules for a safe demo</b>
+    <ul>
+      <li>Rehearse the exact demo at least <b>5 times</b>, once on the venue network if possible.</li>
+      <li>Pick the starting day in advance, so that a real weather change arrives at about 0:15.</li>
+      <li>Every button also works from a phone. <b>Reset</b> returns to a clean state in under 5 seconds.</li>
+      <li>If anything fails: one sentence, then switch to the video. Never debug on stage.</li>
+      <li>Honest wording: "real data, replayed faster than real time, official attack sizes".</li>
+    </ul>
+  </div>
+  <h3>The 7-minute pitch around it</h3>
+  <table>
+    <tr><th style="width:18%">Minutes</th><th>Content</th></tr>
+    <tr><td>0:00–1:00</td><td>The problem: one weather station, one false 12 %, one wrong insurance payout</td></tr>
+    <tr><td>1:00–2:00</td><td>SensorGuard: a network of stations, one base station, three witnesses</td></tr>
+    <tr><td>2:00–3:30</td><td><b>Live demo</b> (above)</td></tr>
+    <tr><td>3:30–5:00</td><td>Results: hidden-site rehearsals, detection with and without neighbours, false alarms, cost per reading</td></tr>
+    <tr><td>5:00–6:00</td><td>New since Phase 1: live network, neighbours, cold start, Sentinel-2</td></tr>
+    <tr><td>6:00–7:00</td><td>Honest limits and why SensorGuard is different. Thank you</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 10 WHO DOES WHAT -->
+<section class="page">
+  <h2>10 · Who does what, week by week</h2>
+  <p>We keep the four roles from Phase 1, so everyone continues on code they already know. <b>Write your name next to your role at the first meeting.</b></p>
+  <table>
+    <tr><th style="width:24%">Role</th><th style="width:40%">Owns in Phase 2</th><th>Score lines carried</th></tr>
+    <tr><td><b>Member 1</b> · Data, Sentinel-2, integration<br><span class="small">Name: ______________</span></td><td>Data for the 6 Kansas stations (station, NASA POWER, Sentinel-2), U7 Sentinel-2, U5 Docker Compose and README, held-out sites, submission</td><td>Docs and reproducibility 10, part of processing 15</td></tr>
+    <tr><td><b>Member 2</b> · Processing, response, product<br><span class="small">Name: ______________</span></td><td>U3 dashboard with the network map, control page, U4 cold start (Konza Prairie test), U11</td><td>Accessibility 10, part of held-out 20</td></tr>
+    <tr><td><b>Member 3</b> · Trust, attacks, network<br><span class="small">Name: ______________</span></td><td>U1 sensor program, link and base-station ingest, P1/P2/P3 buttons, the 6 VMs on Vultr and VMware, security, U9 evasion</td><td>End-to-end 20, provenance 15</td></tr>
+    <tr><td><b>Member 4</b> · Detection and evaluation<br><span class="small">Name: ______________</span></td><td>U2 live scorer with one model per station, U10 neighbour witness and its full evaluation, U8 false-alarm limits, blind rehearsals</td><td>Processing 15, held-out 20, metrics 10</td></tr>
+    <tr><td><b>Everyone</b></td><td>U6 pitch: slides, video, Q&amp;A sheet, rehearsals</td><td>Pitch 10</td></tr>
+  </table>
+  <h3>Three weeks</h3>
+  <table style="font-size:8.6pt">
+    <tr><th style="width:11%"></th><th>Week 1 · Fri 20 – Thu 26 Nov<br><span style="font-weight:400">Make it flow</span></th><th>Week 2 · Fri 27 Nov – Thu 3 Dec<br><span style="font-weight:400">Make it real</span></th><th>Week 3 · Fri 4 – Thu 10 Dec<br><span style="font-weight:400">Make it safe</span></th></tr>
+    <tr><td><b>Everyone</b></td><td><b>Day 1 meeting:</b> agree the event JSON, the API routes, the station IDs, and who is who</td><td>Mid-point check on Thu 3 Dec: full demo run on Vultr</td><td><b>Feature freeze Mon 7 Dec.</b> Pitch rehearsals ×3. Submit <b>Thu 10 Dec</b></td></tr>
+    <tr><td><b>M1</b></td><td>Download and clean the 6 Kansas stations + NASA POWER (into the repo); Docker Compose skeleton; fix the figure bug; check Copernicus access and the Kansas Mesonet data policy</td><td>Sentinel-2 cloud and NDVI around each station (cached); 2 held-out sites</td><td>README and docs; final evaluation run; submission package</td></tr>
+    <tr><td><b>M2</b></td><td>Dashboard with map and fake events, in phone layout</td><td>Live dashboard + control page; cold start, tested on Konza Prairie</td><td>Polish on 3 phone models; Sentinel-2 panel; "what is new" slides</td></tr>
+    <tr><td><b>M3</b></td><td>Sensor program (sign + send), link, base-station ingest with layer 1 and ledger; 5 sensors + base on one laptop</td><td>P1/P2/P3 buttons; VMware VMs (clone ×5); Vultr 6 VMs by script, HTTPS, firewall</td><td>Snapshots; evasion runs (incl. 2 neighbours attacked); security check; demo video</td></tr>
+    <tr><td><b>M4</b></td><td>Live scorer: one model and one calibration per station; same numbers as file mode</td><td>Neighbour witness in the fusion; re-run the attacks with and without neighbours; blind rehearsal 1</td><td>Blind rehearsal 2; false-alarm limits on 15+ station-years; result tables</td></tr>
+    <tr><td><b>Done when</b></td><td>One simulated year flows from 5 sensors to the map on one laptop</td><td>Full demo on Vultr and VMware; neighbour gain measured</td><td>Submitted; demo rehearsed 5×; video and Q&amp;A ready</td></tr>
+  </table>
+  <div class="box warn">
+    <b class="t">If fewer people are available,</b> do the MUST items in this order: U2 live scorer → U1 network (start with 1 laptop) → U10 neighbours → U3 dashboard → U5 one command → U4 hidden-site readiness → U6 pitch. A working demo on one laptop beats a half-finished cloud setup.
+  </div>
+</section>
+
+<!-- ============================================================ 11 RISKS, CHECKLIST, WORDS -->
+<section class="page">
+  <h2>11 · Risks, checklist and words to know</h2>
+  <table>
+    <tr><th style="width:32%">Risk</th><th>What we do about it</th></tr>
+    <tr><td>No internet at the venue</td><td>Control page from a phone on mobile data; VMware backup with our own router; video</td></tr>
+    <tr><td>Two or more neighbours attacked together</td><td>Only <b>trusted</b> neighbours vote, using the median; NASA POWER and Sentinel-2 stay independent witnesses; tested in U9</td></tr>
+    <tr><td>The hidden test file has no neighbours</td><td>Neighbours are optional: NASA POWER + Sentinel-2 + the station's own past still work (that is the Phase 1 system)</td></tr>
+    <tr><td>The live scorer differs from file mode</td><td>Automatic test: the same series through both must give the same trust and actions</td></tr>
+    <tr><td>Jury phones cannot open the page</td><td>Test on Android and iPhone; plain read-only page; the big screen shows the same map</td></tr>
+    <tr><td>A VM breaks the day before</td><td>Snapshots; a one-command redeploy script; the VMware copy</td></tr>
+    <tr><td>Secrets leak (Vultr key, station keys, password)</td><td><code>.env</code> and keys never committed (already in <code>.gitignore</code>); new keys for the final</td></tr>
+    <tr><td>We run out of time</td><td>MUST list first; feature freeze on Mon 7 Dec; Sentinel-2 kept small</td></tr>
+  </table>
+  <h3>Definition of done</h3>
+  <table class="toc" style="font-size:9.2pt">
+    <tr><td>☐</td><td><code>docker compose up</code> starts 5 sensors, the link and the base station on a clean laptop</td></tr>
+    <tr><td>☐</td><td>The live demo runs on Vultr and on VMware, with P1, P2 and P3 attacks</td></tr>
+    <tr><td>☐</td><td>The dashboard (map, charts, events) works on at least 3 different phones; the QR code is on the slide</td></tr>
+    <tr><td>☐</td><td>Live scorer = file mode (automatic test); one model per station</td></tr>
+    <tr><td>☐</td><td>Neighbour witness in the fusion; detection with and without neighbours measured on the official attacks</td></tr>
+    <tr><td>☐</td><td>Cold start works (Konza Prairie); 2 blind rehearsals on 2 held-out sites written down</td></tr>
+    <tr><td>☐</td><td>False alarms per station-year reported with the new limits; Sentinel-2 cloud cover shown</td></tr>
+    <tr><td>☐</td><td>README updated; figure bug fixed; all tests pass; data sources cited</td></tr>
+    <tr><td>☐</td><td>7-minute pitch rehearsed 3 times; video backup in the slides; Q&amp;A sheet ready</td></tr>
+    <tr><td>☐</td><td>Submitted Thursday 10 December; VMs deleted after the final</td></tr>
+  </table>
+  <h3>Words to know</h3>
+  <table style="font-size:8.4pt">
+    <tr><td style="width:24%"><b>Sensor VM / base station</b></td><td>A sensor VM plays one field station. The base station is our server that judges every reading</td></tr>
+    <tr><td><b>Neighbour witness</b></td><td>Today's value predicted from nearby trusted stations, compared with what the station says</td></tr>
+    <tr><td><b>Natural gap</b></td><td>How far a station and a witness normally differ on clean days. Attacks smaller than it can hide</td></tr>
+    <tr><td><b>Container / Docker Compose</b></td><td>A sealed box with our program; one file starts all boxes together with one command</td></tr>
+    <tr><td><b>SSE</b></td><td>Server-Sent Events: the server keeps pushing updates to the open page, with no refresh</td></tr>
+    <tr><td><b>Bridged network</b></td><td>The VM appears as its own device on the Wi-Fi, like a real station</td></tr>
+    <tr><td><b>Client isolation</b></td><td>A Wi-Fi setting that stops devices on the same network from talking to each other</td></tr>
+    <tr><td><b>Held-out site / blind rehearsal</b></td><td>A station never used for tuning / a test where the defenders do not know where the attacks are</td></tr>
+    <tr><td><b>Cold start</b></td><td>Starting a new station with no clean past, using climate data and neighbours instead</td></tr>
+    <tr><td><b>P1 / P2 / P3</b></td><td>Where the attacker sits: at the station / on the link / inside our database</td></tr>
+  </table>
+</section>
+
+</body>
+</html>
