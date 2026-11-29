@@ -1,0 +1,17 @@
+group,station,km,elev,first,temp_c,humidity_pct,wind_ms,rain_mm,solar_mj_m2_day,error
+Manhattan,Manhattan,0.0,332.0,2021-01-01,99.9,99.9,100.0,100.0,100.0,
+Manhattan,Rocky Ford,2.7,318.0,2021-01-01,100.0,100.0,100.0,100.0,100.0,
+Manhattan,Ashland Bottoms,10.0,325.0,2021-01-01,99.8,99.8,99.9,99.9,99.9,
+Manhattan,Konza Prairie,13.9,436.0,2023-10-07,30.9,30.9,30.9,30.9,30.9,
+Manhattan,Alma 5SE,42.8,,,,,,,,Request failed for 'Alma 5SE' after 3 attempts: Missing column provided to 'pars
+Manhattan,Rock Springs,46.5,374.0,2021-01-01,100.0,100.0,100.0,100.0,100.0,
+Manhattan,Clay,52.6,388.0,2021-01-01,99.9,99.9,99.9,99.9,99.1,
+Harvey,Harvey,0.0,441.0,2021-01-01,13.6,10.4,13.6,13.6,13.6,
+Harvey,Flickner Tech Farm,9.3,447.0,2021-01-01,99.9,99.8,99.9,99.9,99.9,
+Harvey,Hesston,21.2,,,,,,,,Request failed for 'Hesston' after 3 attempts: Missing column provided to 'parse
+Harvey,McPherson 1S,22.8,453.0,2021-01-01,100.0,100.0,100.0,100.0,100.0,
+Harvey,McPherson,25.4,451.0,2021-01-01,21.0,19.2,21.0,21.0,21.0,
+Harvey,Mount Hope 3NE,27.0,448.0,2022-03-12,30.5,30.5,30.5,30.5,30.5,
+Harvey,Mount Hope 3NE GMD,27.0,448.0,2021-03-11,95.3,95.3,95.3,95.3,95.3,
+Harvey,Sedgwick,27.9,432.0,2021-01-01,13.1,12.9,13.1,13.1,13.1,
+Harvey,Hutchinson 1NW GMD,29.2,473.0,2024-06-26,12.9,12.9,12.9,12.9,12.9,

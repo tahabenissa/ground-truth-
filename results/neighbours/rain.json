@@ -1,0 +1,35 @@
+{
+  "rule": {
+    "wet_mm": 5.0,
+    "dry_mm": 0.5,
+    "strikes": 2,
+    "window_days": 30
+  },
+  "stations": {
+    "manhattan": {
+      "false_alarms_2021_2023": 0,
+      "false_alarms_2024": 0,
+      "covered_gauges": 44,
+      "caught": 37
+    },
+    "rocky-ford": {
+      "false_alarms_2021_2023": 0,
+      "false_alarms_2024": 0,
+      "covered_gauges": 44,
+      "caught": 43
+    },
+    "ashland": {
+      "false_alarms_2021_2023": 0,
+      "false_alarms_2024": 0,
+      "covered_gauges": 44,
+      "caught": 38
+    }
+  },
+  "covered_gauges": {
+    "attacks": 132,
+    "caught": 118,
+    "share": 0.8939393939393939,
+    "median_days_to_alarm": 14.0,
+    "longest_days_to_alarm": 59
+  }
+}

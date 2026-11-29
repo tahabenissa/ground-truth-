@@ -4,6 +4,11 @@
     "sha256": "62c7bea174b94403335c72f567578a30f909f348f9f51e8ead9dff915ce07037",
     "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=28.68165&lon=-81.88565&start=20230101&end=20241231"
   },
+  "power_32.480_-109.930_20210101_20241231.json": {
+    "bytes": 120124,
+    "sha256": "3427e1e6688c1e398d5b9423b9cd1d47c3cf5726f8f5834d8bd7d7a78cfb23a9",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=32.48&lon=-109.93&start=20210101&end=20241231"
+  },
   "power_32.480_-109.930_20230101_20241231.json": {
     "bytes": 60518,
     "sha256": "8222ba5208f91a2405cfe2f014fd208d7f206caa2365de9ed46acdfba6c6d22d",
