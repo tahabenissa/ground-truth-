@@ -98,6 +98,6 @@ One document per step of [`full plan for phase 2.md`](../full%20plan%20for%20pha
 
 - Working branch: `phase2/live`, created from `main` at `c21c838`.
 - Local tag: `phase1-final` on `c21c838`.
-- **Nothing from Phase 2 has been committed or pushed.**
-- All 289 tests pass.
+- **Phase 2 is committed on `phase2/live` and pushed (29 Nov). Pull request: #22.** The tag `phase1-final` is on GitHub.
+- All 294 tests pass.
 - Check scripts run in their own Compose project on port 8091, so they never touch the demo on port 8090.
