@@ -1,0 +1,6 @@
+date,action,trust,reason
+2024-03-23,verification request,0.565132090860581,week-long gap against NASA POWER
+2024-05-08,verification request,0.5746383911142229,"month-long gap against NASA POWER; temp_c up, step since about 2024-04-12"
+2024-05-25,verification request,0.508157668770423,month-long gap against NASA POWER
+2024-06-08,verification request,0.38359927561918783,"month-long gap against NASA POWER; temp_c up, step since about 2024-05-08"
+2024-06-30,verification request,0.5525758569955239,week-long gap against NASA POWER

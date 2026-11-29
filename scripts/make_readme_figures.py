@@ -49,7 +49,7 @@ def save(fig, name):
 def fig_attacks(station):
     clean = station["temp_c"].loc["2024-03-01":"2024-07-31"]
     specs = [("12 % step bias (60 days)", pl.AttackSpec(attack="step", variables=("temp_c",), onset="2024-04-15", length_days=60)),
-             ("Gradual drift up to 15 % (60-day ramp, held 30 days)", pl.AttackSpec(attack="drift", variables=("temp_c",), onset="2024-04-15", ramp_days=60, hold_days=30)),
+             ("Gradual drift up to 15 % (60-day ramp, held 30 days)", pl.AttackSpec(attack="drift", variables=("temp_c",), onset="2024-04-15", magnitude=0.15, ramp_days=60, hold_days=30)),
              ("Seven-day replay (the week before is sent again)", pl.AttackSpec(attack="replay", onset="2024-05-20", length_days=7, source_offset_days=7))]
     fig, axes = plt.subplots(3, 1, figsize=(9, 7), sharex=True)
     for ax, (title, spec) in zip(axes, specs):
@@ -95,7 +95,7 @@ def fig_witness(station, power, lat, lon, cfg):
 
 
 def fig_defence(station, power, lat, lon, cfg):
-    spec = pl.AttackSpec(attack="drift", variables=("solar_mj_m2",), onset="2024-05-01", relative_to="range", ramp_days=60, hold_days=30)
+    spec = pl.AttackSpec(attack="drift", variables=("solar_mj_m2",), onset="2024-05-01", magnitude=0.15, relative_to="range", ramp_days=60, hold_days=30)
     a = pl.inject(station, spec)
     r = A.assess(a.series, power, lat, lon, cfg["split"])
     att = a.labels["attacked"].loc["2024"]

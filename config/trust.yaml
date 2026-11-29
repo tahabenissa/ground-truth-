@@ -38,6 +38,12 @@ response:
   # A verification request is raised when trust is in the de-weight band and
   # falling, at most once per this many days.
   verification_every_days: 14
+  # Phase 2: a replay is confirmed only on its last day, when its copied days (rain included) are already in the
+  # 30-day balance.  With replay_hindsight, every decision taken AFTER the confirmation uses the calibrated reference
+  # for the copied days.  Decisions taken before it are unchanged, so nothing uses future data.
+  # false reproduces the Phase 1 response.  Measured on the 3 Phase 1 sites (36 replays): wrong decision days on
+  # replays 16.9 % -> 11.9 % (no defence: 16.1 %); steps, drifts and clean runs unchanged (docs/phase2/7.7-replay-response.md).
+  replay_hindsight: true
 
 product:
   # 30-day water balance = sum of (rain - FAO-56 reference evapotranspiration).

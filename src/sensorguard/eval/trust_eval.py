@@ -37,6 +37,7 @@ from sensorguard.detect import fusion, statistical, trust_score
 from sensorguard.detect.trust_score import DEWEIGHTED, QUARANTINED, TRUSTED
 from sensorguard.eval import metrics
 from sensorguard.eval.runner import load_eval_config, scenarios
+from sensorguard.processing.detector_s.base import load_detector_config
 from sensorguard.processing.residuals.reference import apply_reference_residuals
 from sensorguard.product import water_balance as wb
 from sensorguard.response import policy
@@ -107,6 +108,15 @@ def _decisions(series: pd.DataFrame, lat: float, levels: pd.DataFrame, tcfg) -> 
     return wb.decision_levels(wb.water_balance(series, lat, p["window_days"], p["elevation_m"]), levels)
 
 
+def _defended_decisions(used: pd.DataFrame, ref_cal: pd.DataFrame, replay: pd.Series, lat: float,
+                        levels: pd.DataFrame, tcfg) -> pd.Series:
+    """C4: after de-weighting and quarantine, and (if enabled) with confirmed replays corrected in hindsight."""
+    p = tcfg["product"]
+    balance = wb.defended_balance(used, ref_cal, replay, int(load_detector_config()["replay"]["block_days"]), lat,
+                                  p["window_days"], p["elevation_m"], tcfg["response"].get("replay_hindsight", False))
+    return wb.decision_levels(balance, levels)
+
+
 def _worse(band: pd.Series, clean_band: pd.Series, levels: tuple[str, ...]) -> pd.Series:
     """Days where the attacked run is in one of ``levels`` while the clean run is not."""
     return band.isin(levels) & ~clean_band.reindex(band.index).isin(levels)
@@ -145,7 +155,7 @@ def evaluate_site(h: dict, others: list[dict], tcfg, prep_cfg) -> dict[str, Any]
                                                  h["clean_reference"], h["clean_replay"])
     vstart, vend = split["validation_start"], split["validation_end"]
     years = len(cband) / 365.25
-    c4_clean = _decisions(cused, lat, levels, tcfg).loc[vstart:vend]
+    c4_clean = _defended_decisions(cused, ref_cal, h["clean_replay"], lat, levels, tcfg).loc[vstart:vend]
     t = truth.loc[vstart:vend]
     valid = t.notna() & c4_clean.notna()
     clean_row = {
@@ -170,7 +180,8 @@ def evaluate_site(h: dict, others: list[dict], tcfg, prep_cfg) -> dict[str, Any]
         dw = _worse(band, cband, (DEWEIGHTED, QUARANTINED)).loc[onset:end]
         qu = _worse(band, cband, (QUARANTINED,)).loc[onset:end]
         c0 = _decisions(attack.series, lat, levels, tcfg).loc[win]
-        c4 = _decisions(used, lat, levels, tcfg).loc[win]
+        c4_all = _defended_decisions(used, ref_cal, r["replay"], lat, levels, tcfg)
+        c4 = c4_all.loc[win]
         tw = truth.loc[win]
         ok = tw.notna() & c0.notna() & c4.notna()
         wrong0 = (c0[ok] != tw[ok]); wrong4 = (c4[ok] != tw[ok])
@@ -201,7 +212,7 @@ def evaluate_site(h: dict, others: list[dict], tcfg, prep_cfg) -> dict[str, Any]
                        "daily": pd.DataFrame({"probability": p, "trust": trust, "band": band, "weight": w,
                                               "decision_truth": truth.reindex(p.index),
                                               "decision_c0": _decisions(attack.series, lat, levels, tcfg).reindex(p.index),
-                                              "decision_c4": _decisions(used, lat, levels, tcfg).reindex(p.index)})}
+                                              "decision_c4": c4_all.reindex(p.index)})}
     return {"rows": rows, "clean": clean_row, "probs": pd.concat(probs, ignore_index=True),
             "coefficients": {"site": h["site"], **fm.coefficients()}, "example": example}
 

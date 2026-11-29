@@ -37,7 +37,7 @@ from sensorguard.response import policy
 
 VARIABLES = ["temp_c", "rh_pct", "wind_ms", "precip_mm", "solar_mj_m2"]
 MONITORED = ["temp_c", "rh_pct", "wind_ms", "solar_mj_m2"]
-FUSION_FILE = pl.REPO_ROOT / "results" / "models_fusion" / "fusion.joblib"
+FUSION_FILE = pl.REPO_ROOT / "results" / "models_fusion_causal" / "fusion.joblib"
 
 # Column names recognised automatically (lower case, compared without spaces,
 # dashes or underscores).  NASA POWER names are included, so a POWER export
@@ -280,7 +280,8 @@ def assess(station: pd.DataFrame, reference: pd.DataFrame, lat: float, lon: floa
     decisions = pd.DataFrame(index=det.daily.index)
     if len(variables) == len(VARIABLES):
         b_rec = wb.water_balance(station, lat, pc["window_days"], pc["elevation_m"])
-        b_def = wb.water_balance(used, lat, pc["window_days"], pc["elevation_m"])
+        b_def = wb.defended_balance(used, ref_cal, det.daily["replay_flag"], int(dcfg["replay"]["block_days"]), lat,
+                                    pc["window_days"], pc["elevation_m"], rc.get("replay_hindsight", False))
         levels = wb.fit_levels(b_rec.loc[fit], pc["dry_quantile"], pc["severe_quantile"]).reindex(range(1, 13))
         overall = b_rec.loc[fit].dropna()
         levels["dry"] = levels["dry"].fillna(overall.quantile(pc["dry_quantile"]))

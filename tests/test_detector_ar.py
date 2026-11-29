@@ -233,7 +233,7 @@ def test_trend_catches_slow_drift():
 
 
 def test_replay_catches_copied_seven_day_block():
-    """A copied 7-day block of station values is flagged, and only that block."""
+    """A copied 7-day block is confirmed on its last day; looking back, the whole block is flagged."""
     cfg = load_detector_config()
     train = _residual_frame("2021-01-01", 120, seed=15)
     test = _residual_frame("2024-01-01", 40, seed=16)
@@ -243,8 +243,28 @@ def test_replay_catches_copied_seven_day_block():
     det = ReplayDetector()
     params = det.fit(train, cfg)
     out = det.score(test, params, cfg)
+    assert list(np.flatnonzero(out["flag"].to_numpy())) == [16], "must be confirmed on the 7th copied day, not before"
+
+    afterwards = {**cfg, "replay": {**cfg["replay"], "causal": False}}   # the Phase 1 reading, with the whole file
+    out = det.score(test, params, afterwards)
     assert out["flag"].iloc[10:17].sum() == 7, "copied block not flagged"
     assert out["flag"].sum() == 7, "days outside the copied block were flagged"
+
+
+def test_causal_replay_score_never_uses_a_later_day():
+    """The score of a day is the same whether the data stops on that day or continues."""
+    cfg = load_detector_config()
+    train = _residual_frame("2021-01-01", 120, seed=31)
+    test = _residual_frame("2024-01-01", 40, seed=32)
+    cols = ReplayDetector.columns(cfg)
+    test.iloc[10:17, [test.columns.get_loc(c) for c in cols]] = train.iloc[100:107][cols].to_numpy()
+    det = ReplayDetector()
+    params = det.fit(train, cfg)
+    full = det.score(test, params, cfg)
+    for end in range(1, len(test) + 1):
+        partial = det.score(test.iloc[:end], params, cfg)
+        pd.testing.assert_series_equal(partial["score"].iloc[[-1]], full["score"].iloc[[end - 1]], check_names=False)
+        assert partial["flag"].iloc[-1] == full["flag"].iloc[end - 1]
 
 
 def test_replay_catches_a_copy_of_the_previous_week_inside_test():
@@ -259,10 +279,14 @@ def test_replay_catches_a_copy_of_the_previous_week_inside_test():
     det = ReplayDetector()
     params = det.fit(train, cfg)
     out = det.score(test, params, cfg)
+    assert list(np.flatnonzero(out["flag"].to_numpy())) == [39], "confirmed when the 7th copied day arrives"
+    assert det.per_variable(test, params, cfg)["all"]["lag_days"].iloc[39] == 7
+
+    afterwards = {**cfg, "replay": {**cfg["replay"], "causal": False}}   # the Phase 1 reading, with the whole file
+    out = det.score(test, params, afterwards)
     assert out["flag"].iloc[33:40].all()
     # the source week is flagged too (it is half of the matching pair); nothing else
     assert set(np.flatnonzero(out["flag"].to_numpy())) <= set(range(26, 40))
-    assert det.per_variable(test, params, cfg)["all"]["lag_days"].iloc[39] == 7
 
 def test_mahalanobis_catches_single_day_spike():
     """A single-day spike on one variable is caught by Mahalanobis."""
@@ -349,7 +373,9 @@ def test_nan_day_stays_nan_and_scoring_continues():
         assert out.index.equals(test.index)
         assert np.isnan(out.loc[test.index[20], "score"])
         assert out.loc[test.index[20], "flag"] == 0
-        assert not np.isnan(out.loc[test.index[21], "score"])
+        # The causal replay matcher needs seven complete days, so it resumes a week after the gap.
+        resumes = 27 if isinstance(det, ReplayDetector) else 21
+        assert not np.isnan(out.loc[test.index[resumes], "score"])
 
 
 def test_fit_uses_only_train_dates():

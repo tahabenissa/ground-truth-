@@ -70,6 +70,40 @@ def water_balance(df: pd.DataFrame, latitude: float, window_days: int = 30, elev
     return daily.rolling(window_days, min_periods=window_days).sum().rename("water_balance_mm")
 
 
+def water_balance_hindsight(used: pd.DataFrame, corrected: pd.DataFrame, known_since: pd.Series, latitude: float,
+                            window_days: int = 30, elevation_m: float = 0.0) -> pd.Series:
+    """The 30-day balance of each day, using the corrected value of every earlier day already known to be false.
+
+    The balance of day d uses ``corrected`` for day k only if ``known_since[k] <= d``: a correction is never used
+    before it was known, so every decision stays causal.  Without any known day, this equals ``water_balance``.
+    """
+    index = used.index
+    net_used = (used["precip_mm"].astype(float) - et0_fao56(used, latitude, elevation_m)).to_numpy()
+    net_fixed = (corrected["precip_mm"].astype(float) - et0_fao56(corrected, latitude, elevation_m)).to_numpy()
+    known = known_since.reindex(index).to_numpy(dtype="datetime64[ns]")
+    days = index.to_numpy(dtype="datetime64[ns]")
+    out = np.full(len(index), np.nan)
+    for d in range(window_days - 1, len(index)):
+        k = slice(d - window_days + 1, d + 1)
+        take = ~np.isnat(known[k]) & (known[k] <= days[d])
+        out[d] = np.where(take, net_fixed[k], net_used[k]).sum()       # NaN if a day is missing, like rolling
+    return pd.Series(out, index=index, name="water_balance_mm")
+
+
+def defended_balance(used: pd.DataFrame, reference_cal: pd.DataFrame, replay_flag: pd.Series, block_days: int,
+                     latitude: float, window_days: int = 30, elevation_m: float = 0.0,
+                     replay_hindsight: bool = True) -> pd.Series:
+    """The balance with SensorGuard: the series after the responses, and (if enabled) every confirmed replay
+    corrected in hindsight for the decisions taken after its confirmation.  File mode, the evaluation and the live
+    base station all call this, so they give the same decision."""
+    if not replay_hindsight:
+        return water_balance(used, latitude, window_days, elevation_m)
+    from sensorguard.response import policy
+    known = policy.copied_since(replay_flag.reindex(used.index).fillna(False).astype(bool), block_days)
+    return water_balance_hindsight(used, policy.replay_estimate(used, reference_cal), known, latitude,
+                                   window_days, elevation_m)
+
+
 def fit_levels(balance: pd.Series, dry_q: float = 0.30, severe_q: float = 0.10) -> pd.DataFrame:
     """Dry and severe thresholds per calendar month, from a (clean, train-years) balance series."""
     b = balance.dropna()

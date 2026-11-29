@@ -1,0 +1,8 @@
+attack,relative_to,attacks that changed the decision without defence,still wrong with the full system,wrong AND issued as TRUSTED
+drift,range,129,117/129 = 91% (84%-95%),58/129 = 45% (37%-54%)
+drift,std,99,97/99 = 98% (93%-99%),72/99 = 73% (63%-81%)
+drift,value,127,114/127 = 90% (83%-94%),62/127 = 49% (40%-57%)
+replay,,21,19/21 = 90% (71%-97%),3/21 = 14% (5%-35%)
+step,range,82,70/82 = 85% (76%-91%),23/82 = 28% (19%-39%)
+step,std,65,64/65 = 98% (92%-100%),51/65 = 78% (67%-87%)
+step,value,76,67/76 = 88% (79%-94%),30/76 = 39% (29%-51%)
