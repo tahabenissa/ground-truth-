@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SensorGuard Stage</title>
+  <link rel="stylesheet" href="/static/stage.css">
+</head>
+<body>
+  <section class="side attacker" aria-labelledby="attacker-title">
+    <div>
+      <p class="eyebrow">Attacker</p>
+      <h1 id="attacker-title">Choose a target</h1>
+    </div>
+    <div id="picker" class="picker" role="group" aria-label="Sensor to attack"></div>
+    <div id="attacks" class="attacks"></div>
+    <p id="running" class="running" role="status" aria-live="polite">No attack running</p>
+    <p id="message" class="message" role="alert"></p>
+    <div class="controls">
+      <button id="stop" type="button">Stop</button>
+      <button id="reset" type="button">Reset</button>
+    </div>
+  </section>
+
+  <section class="side defender" aria-labelledby="defender-title">
+    <div class="topline">
+      <div>
+        <p class="eyebrow">Defender</p>
+        <h1 id="defender-title">What SensorGuard sees</h1>
+      </div>
+      <div class="facts">
+        <span id="day">–</span>
+        <span id="counts">–</span>
+        <span id="ledger" class="fact-ledger">Ledger: –</span>
+      </div>
+    </div>
+    <div id="tiles" class="tiles"></div>
+    <p id="story" class="story" role="status">Connecting…</p>
+    <div class="panels">
+      <div class="panel">
+        <h2>Temperature: <span id="temp-name">–</span></h2>
+        <div class="plot"><svg id="temp-chart" role="img" aria-label="Temperature the sensor reports against what its witnesses expect"></svg></div>
+        <ul class="legend"><li><i class="k s1"></i>Sensor</li><li><i class="k s2"></i>Neighbours</li><li><i class="k s3"></i>NASA</li></ul>
+      </div>
+      <div class="panel">
+        <h2>Trust</h2>
+        <div class="plot"><svg id="trust-chart" role="img" aria-label="Trust of the station over time, with its limits"></svg></div>
+        <ul class="legend"><li><i class="k s1"></i>Trust</li><li><i class="k warn"></i>Suspicious</li><li><i class="k bad"></i>Quarantine</li></ul>
+      </div>
+      <div class="panel">
+        <h2>Farm decision</h2>
+        <div class="verdicts">
+          <div id="without" class="verdict"><span>Without SensorGuard</span><strong>–</strong></div>
+          <div id="with" class="verdict"><span>With SensorGuard</span><strong>–</strong></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>What happened</h2>
+        <ol id="feed" class="feed"></ol>
+      </div>
+    </div>
+  </section>
+  <script src="/static/stage.js"></script>
+</body>
+</html>

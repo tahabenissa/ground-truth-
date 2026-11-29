@@ -1,0 +1,75 @@
+{
+  "days_per_second": 5,
+  "checks": [
+    {
+      "check": "Warm start: 1,261 clean days per station are loaded",
+      "passed": true,
+      "detail": "6305 station-days"
+    },
+    {
+      "check": "The clock waits on the first day while no sensor is online",
+      "passed": true,
+      "detail": "2024-06-15"
+    },
+    {
+      "check": "The clock starts when sensors come online",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A stopped sensor sends nothing, and no value is invented for it",
+      "passed": true,
+      "detail": "stopped 2024-07-15 to 2024-07-30 after 5.5 s, stored days inside: 0"
+    },
+    {
+      "check": "A base-station restart keeps the day, the counters and the ledger",
+      "passed": true,
+      "detail": "day 2024-08-24 -> 2024-08-27, ledger 276 -> 346"
+    },
+    {
+      "check": "The run reaches its last day",
+      "passed": true,
+      "detail": "2024-12-31"
+    },
+    {
+      "check": "Every stored value equals the station's source file exactly",
+      "passed": true,
+      "detail": "976 readings compared, 0 different"
+    },
+    {
+      "check": "Only Clay has a real hole in its data",
+      "passed": true,
+      "detail": "days missing: {'manhattan': 0, 'rocky-ford': 0, 'ashland': 0, 'rock-springs': 0, 'clay': 24}"
+    },
+    {
+      "check": "No honest record was rejected",
+      "passed": true,
+      "detail": "replays after a lost reply: 0, other: {}"
+    },
+    {
+      "check": "Ledger is intact and holds every reading",
+      "passed": true,
+      "detail": "976 entries, full check 18.73 ms"
+    },
+    {
+      "check": "The base station cannot read a demo day in advance",
+      "passed": true,
+      "detail": "latest history day 2024-06-14"
+    },
+    {
+      "check": "A sensor sees only its own demo file, read-only",
+      "passed": true,
+      "detail": "['station.csv'], first day 2024-06-15"
+    },
+    {
+      "check": "An intruder who rewrites a stored value is found by the ledger",
+      "passed": true,
+      "detail": "found in 1.5 s at entry 479, 2024-09-23"
+    },
+    {
+      "check": "The break is still reported after a restart",
+      "passed": true,
+      "detail": "reading_changed"
+    }
+  ]
+}

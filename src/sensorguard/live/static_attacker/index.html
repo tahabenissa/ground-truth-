@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attacker Console</title>
+  <link rel="stylesheet" href="/static/attacker.css">
+</head>
+<body>
+  <header>
+    <div>
+      <p class="eyebrow">Private · demo only</p>
+      <h1>Attacker console</h1>
+    </div>
+    <p id="day" class="day" role="status">Connecting…</p>
+  </header>
+
+  <section id="running" class="running" role="status" aria-live="polite"></section>
+
+  <div class="actions">
+    <button id="stop" type="button">Stop attack</button>
+    <button id="reset" type="button">Reset demo</button>
+    <a class="stage-link" href="/stage">Open the stage screen</a>
+  </div>
+  <p id="message" class="message" role="alert"></p>
+
+  <section aria-labelledby="pick-title">
+    <h2 id="pick-title"><span class="step">1</span>Choose the sensor</h2>
+    <div id="sensors" class="sensors" role="group" aria-labelledby="pick-title"></div>
+  </section>
+
+  <section aria-labelledby="attack-title">
+    <h2 id="attack-title"><span class="step">2</span><span>Choose the attack on <span id="target-name">–</span></span></h2>
+    <main id="groups"></main>
+  </section>
+
+  <script src="/static/attacker.js"></script>
+</body>
+</html>

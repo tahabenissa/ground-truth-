@@ -1,0 +1,129 @@
+{
+  "days_per_second": 2,
+  "checks": [
+    {
+      "check": "A full year flows from the 5 sensors",
+      "passed": true,
+      "detail": "last day 2024-12-31"
+    },
+    {
+      "check": "Every station is scored up to the last day",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Enough days were scored",
+      "passed": true,
+      "detail": "1830 station-days"
+    },
+    {
+      "check": "Live probability equals file mode",
+      "passed": true,
+      "detail": "largest difference 2.2e-15"
+    },
+    {
+      "check": "Live trust equals file mode",
+      "passed": true,
+      "detail": "largest difference 1.6e-15"
+    },
+    {
+      "check": "Live bands equal file mode",
+      "passed": true,
+      "detail": "0 days different"
+    },
+    {
+      "check": "Live alarms equal file mode",
+      "passed": true,
+      "detail": "0 days different"
+    },
+    {
+      "check": "With no attack, the alarm rate matches Phase 1 (about 4.7 per station-year)",
+      "passed": true,
+      "detail": "mean 5.8: manhattan 6, rocky-ford 6, ashland 4, rock-springs 8, clay 5"
+    },
+    {
+      "check": "With no attack, every station stays green during the demo window (2024-06-15 to 2024-09-14)",
+      "passed": true,
+      "detail": "days not green: {'manhattan': 0, 'rocky-ford': 0, 'ashland': 0, 'rock-springs': 0, 'clay': 0}"
+    },
+    {
+      "check": "Scoring keeps up with the clock at twice the demo speed",
+      "passed": true,
+      "detail": "median 9 ms, 99 % under 29 ms per station-day, longest queue 2"
+    },
+    {
+      "check": "A base-station restart keeps every trust and band",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "by_station": {
+    "manhattan": {
+      "days": 366,
+      "probability": 2.220446049250313e-15,
+      "trust": 1.5543122344752192e-15,
+      "bands_different": 0,
+      "alarms_different": 0
+    },
+    "rocky-ford": {
+      "days": 366,
+      "probability": 1.5543122344752192e-15,
+      "trust": 6.661338147750939e-16,
+      "bands_different": 0,
+      "alarms_different": 0
+    },
+    "ashland": {
+      "days": 366,
+      "probability": 1.2212453270876722e-15,
+      "trust": 1.1102230246251565e-15,
+      "bands_different": 0,
+      "alarms_different": 0
+    },
+    "rock-springs": {
+      "days": 366,
+      "probability": 1.2212453270876722e-15,
+      "trust": 1.1102230246251565e-15,
+      "bands_different": 0,
+      "alarms_different": 0
+    },
+    "clay": {
+      "days": 366,
+      "probability": 1.1934897514720433e-15,
+      "trust": 6.661338147750939e-16,
+      "bands_different": 0,
+      "alarms_different": 0
+    }
+  },
+  "alarms_per_station_year": {
+    "manhattan": 6.0,
+    "rocky-ford": 6.0,
+    "ashland": 4.0,
+    "rock-springs": 8.0,
+    "clay": 5.0
+  },
+  "clean_days_red": {
+    "manhattan": 22,
+    "rocky-ford": 0,
+    "ashland": 0,
+    "rock-springs": 35,
+    "clay": 26
+  },
+  "clean_days_orange": {
+    "manhattan": 9,
+    "rocky-ford": 24,
+    "ashland": 15,
+    "rock-springs": 10,
+    "clay": 3
+  },
+  "not_green_in_demo_window": {
+    "manhattan": 0,
+    "rocky-ford": 0,
+    "ashland": 0,
+    "rock-springs": 0,
+    "clay": 0
+  },
+  "score_ms": {
+    "median": 8.555409000109648,
+    "p99": 28.628700998524437
+  }
+}

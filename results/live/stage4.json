@@ -1,0 +1,45 @@
+{
+  "days_per_second": 4,
+  "checks": [
+    {
+      "check": "The neighbour check follows the run",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The neighbours call out the hacked sensor",
+      "passed": true,
+      "detail": "disagree on temperature, day 3 of the attack"
+    },
+    {
+      "check": "No honest station is called out",
+      "passed": true,
+      "detail": "days of 'disagree': {'manhattan': 0, 'rocky-ford': 0, 'ashland': 0, 'rock-springs': 0}"
+    },
+    {
+      "check": "The covered rain gauge is caught",
+      "passed": true,
+      "detail": "first alarm 2024-07-04, gauge covered from 2024-06-20"
+    },
+    {
+      "check": "No other station raises a rain alarm",
+      "passed": true,
+      "detail": "{'rocky-ford': 0, 'ashland': 0, 'rock-springs': 0, 'clay': 0}"
+    },
+    {
+      "check": "A quarantined liar loses its vote",
+      "passed": true,
+      "detail": "Clay is quarantined, Rocky Ford now has 3 voters"
+    },
+    {
+      "check": "With too few neighbours it says so, and gives no verdict",
+      "passed": true,
+      "detail": "Rock Springs has 0 voter"
+    },
+    {
+      "check": "A base-station restart keeps the neighbour verdicts",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}
