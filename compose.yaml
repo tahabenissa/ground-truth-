@@ -1,0 +1,185 @@
+# SensorGuard live network.
+#
+# Once:
+#   python -m sensorguard.live.enrol          create the keys and the attacker-page password
+#   python scripts/prepare_live_data.py       split the cached data
+#   python scripts/build_live_models.py       fit one model pack per station
+#   docker compose --profile sensors build    build the images
+#
+# Every time:
+#   docker compose up -d                      base station, link, attacker page
+#                                             dashboard: http://localhost:8090   attacker: http://localhost:8092
+#   docker compose up -d sensor-clay          Clay turns green and starts sending readings
+#   docker compose stop sensor-clay           Clay turns gray
+#   docker compose --profile sensors up -d    all five sensors
+#   docker compose --profile sensors down     stop everything, keep the data
+#   docker compose --profile sensors down -v  stop everything and delete the run data
+#
+# Networks: the sensors can reach only the link proxy, and only the proxy can reach the base station from their side.
+
+name: sensorguard
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-sensor: &sensor
+  <<: *hardened
+  image: sensorguard/sensor:dev
+  build:
+    context: .
+    dockerfile: live/Dockerfile.sensor
+  profiles: [sensors]
+  restart: "no"
+  stop_grace_period: 3s
+  networks: [field]
+  depends_on: [link-proxy]
+
+x-tools: &tools
+  <<: *hardened
+  image: sensorguard/tools:dev
+  build:
+    context: .
+    dockerfile: live/Dockerfile.tools
+  restart: unless-stopped
+  stop_grace_period: 2s
+
+services:
+  base:
+    <<: *hardened
+    image: sensorguard/base:dev
+    build:
+      context: .
+      dockerfile: live/Dockerfile.base
+    restart: unless-stopped
+    stop_grace_period: 4s
+    environment:
+      TRUST_FILE: /keys/trust.json
+      DB_FILE: /data/base.sqlite
+      HISTORY_DIR: /history
+      MODELS_DIR: /models
+      CONTROL_TOKEN_FILE: /run/secrets/control_token
+      DEMO_START: "${DEMO_START:-2024-06-15}"
+      DAYS_PER_SECOND: "${DAYS_PER_SECOND:-1}"
+    tmpfs: [/tmp]
+    secrets: [control_token]
+    volumes:
+      - ./live/keys/base:/keys:ro
+      - base_data:/data
+      - { type: bind, source: "${LIVE_DATA_DIR:-./live/data}/base", target: /history, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./live/models, target: /models, read_only: true, bind: { create_host_path: false } }
+    ports:
+      # Local only by default. Set DASHBOARD_BIND=0.0.0.0 in .env to reach it from a phone.
+      - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-8090}:8000"
+    networks: [uplink]
+
+  # The road between the sensors and the base station. The man in the middle (P2) acts here.
+  link-proxy:
+    <<: *tools
+    command: ["python", "-m", "sensorguard.live.proxy"]
+    environment: { UPSTREAM_URL: "http://base:8000", CONTROL_DIR: /control, PORT: "8080" }
+    volumes: ["attack_control:/control:ro"]
+    networks: [field, uplink]
+    depends_on: [base]
+
+  # The private attacker page: never published beyond this computer.
+  attacker:
+    <<: *tools
+    command: ["uvicorn", "--factory", "sensorguard.live.attacker:create_app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      BASE_URL: "http://base:8000"
+      CONTROL_DIR: /control
+      TRUTH_FILE: /truth/truth.jsonl
+      SCALES_FILE: /scales/attack_scales.json
+      CONTROL_TOKEN_FILE: /run/secrets/control_token
+      PASSWORD_FILE: /run/secrets/attacker_password
+    tmpfs: [/tmp]
+    secrets: [control_token, attacker_password]
+    volumes:
+      - attack_control:/control
+      - attack_truth:/truth
+      - { type: bind, source: "${LIVE_DATA_DIR:-./live/data}/attack_scales.json", target: /scales/attack_scales.json, read_only: true, bind: { create_host_path: false } }
+    ports:
+      - "127.0.0.1:${ATTACKER_PORT:-8092}:8000"
+    networks: [uplink]
+    depends_on: [base]
+
+  # The server intruder (P3): no network, only the database and the command folder.
+  intruder:
+    <<: *tools
+    command: ["python", "-m", "sensorguard.live.intruder"]
+    environment: { CONTROL_DIR: /control, DB_FILE: /data/base.sqlite }
+    volumes:
+      - attack_control:/control:ro
+      - base_data:/data
+    network_mode: none
+    depends_on: [base]
+
+  sensor-manhattan:
+    <<: *sensor
+    environment: { STATION: manhattan, BASE_URL: "http://link-proxy:8080" }
+    secrets: [{ source: key_manhattan, target: station_key }]
+    volumes:
+      - state_manhattan:/state
+      - attack_control:/control:ro
+      - { type: bind, source: "${LIVE_DATA_DIR:-./live/data}/sensors/manhattan.csv", target: /data/station.csv, read_only: true, bind: { create_host_path: false } }
+
+  sensor-rocky-ford:
+    <<: *sensor
+    environment: { STATION: rocky-ford, BASE_URL: "http://link-proxy:8080" }
+    secrets: [{ source: key_rocky_ford, target: station_key }]
+    volumes:
+      - state_rocky_ford:/state
+      - attack_control:/control:ro
+      - { type: bind, source: "${LIVE_DATA_DIR:-./live/data}/sensors/rocky-ford.csv", target: /data/station.csv, read_only: true, bind: { create_host_path: false } }
+
+  sensor-ashland:
+    <<: *sensor
+    environment: { STATION: ashland, BASE_URL: "http://link-proxy:8080" }
+    secrets: [{ source: key_ashland, target: station_key }]
+    volumes:
+      - state_ashland:/state
+      - attack_control:/control:ro
+      - { type: bind, source: "${LIVE_DATA_DIR:-./live/data}/sensors/ashland.csv", target: /data/station.csv, read_only: true, bind: { create_host_path: false } }
+
+  sensor-rock-springs:
+    <<: *sensor
+    environment: { STATION: rock-springs, BASE_URL: "http://link-proxy:8080" }
+    secrets: [{ source: key_rock_springs, target: station_key }]
+    volumes:
+      - state_rock_springs:/state
+      - attack_control:/control:ro
+      - { type: bind, source: "${LIVE_DATA_DIR:-./live/data}/sensors/rock-springs.csv", target: /data/station.csv, read_only: true, bind: { create_host_path: false } }
+
+  sensor-clay:
+    <<: *sensor
+    environment: { STATION: clay, BASE_URL: "http://link-proxy:8080" }
+    secrets: [{ source: key_clay, target: station_key }]
+    volumes:
+      - state_clay:/state
+      - attack_control:/control:ro
+      - { type: bind, source: "${LIVE_DATA_DIR:-./live/data}/sensors/clay.csv", target: /data/station.csv, read_only: true, bind: { create_host_path: false } }
+
+networks:
+  field:
+  uplink:
+
+volumes:
+  base_data:
+  attack_control:
+  attack_truth:
+  state_manhattan:
+  state_rocky_ford:
+  state_ashland:
+  state_rock_springs:
+  state_clay:
+
+secrets:
+  control_token: { file: ./live/keys/control/control.token }
+  attacker_password: { file: ./live/keys/control/attacker.password }
+  key_manhattan: { file: ./live/keys/sensors/manhattan/station.key }
+  key_rocky_ford: { file: ./live/keys/sensors/rocky-ford/station.key }
+  key_ashland: { file: ./live/keys/sensors/ashland/station.key }
+  key_rock_springs: { file: ./live/keys/sensors/rock-springs/station.key }
+  key_clay: { file: ./live/keys/sensors/clay/station.key }

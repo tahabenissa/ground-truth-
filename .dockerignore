@@ -1,0 +1,16 @@
+# Allow-list: only these paths can enter a Docker build. Keys, data and .env never can.
+*
+!live/requirements-sensor.txt
+!live/requirements-base.txt
+!live/requirements-tools.txt
+!src/sensorguard/__init__.py
+!src/sensorguard/schema.py
+!src/sensorguard/trust/
+!src/sensorguard/processing/
+!src/sensorguard/detect/
+!src/sensorguard/response/
+!src/sensorguard/product/__init__.py
+!src/sensorguard/product/water_balance.py
+!src/sensorguard/live/
+**/__pycache__
+**/*.py[cod]

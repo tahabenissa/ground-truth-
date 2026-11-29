@@ -1,0 +1,160 @@
+"use strict";
+
+const GROUPS = [
+  ["P2", "I am in the middle (network)"],
+  ["P1", "I hacked the sensor"],
+  ["P3", "I broke into the server"],
+];
+const BANDS = { trusted: "Trusted", "de-weighted": "Suspicious", quarantined: "Quarantined" };
+const byId = (id) => document.getElementById(id);
+const launchButtons = new Map();
+const cards = new Map();
+const sensorButtons = new Map();
+let built = false;
+let busy = false;
+let target = null;
+let latest = null;
+
+function element(name, className, parent, text) {
+  const node = document.createElement(name);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  parent.appendChild(node);
+  return node;
+}
+
+async function post(path, body) {
+  const reply = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw new Error(data.error || `Request failed (${reply.status})`);
+  return data;
+}
+
+async function act(work) {
+  if (busy) return;
+  busy = true;
+  byId("message").textContent = "";
+  setDisabled(true);
+  try {
+    await work();
+  } catch (error) {
+    byId("message").textContent = error.message;
+  }
+  busy = false;
+  setDisabled(false);
+  refresh();
+}
+
+function setDisabled(value) {
+  byId("stop").disabled = value;
+  byId("reset").disabled = value;
+  for (const button of launchButtons.values()) button.disabled = value;
+}
+
+function choose(slug) {
+  target = slug;
+  if (latest) show(latest);
+}
+
+function build(status) {
+  const picker = byId("sensors");
+  for (const [slug, name] of Object.entries(status.stations)) {
+    const button = element("button", "sensor", picker);
+    button.type = "button";
+    element("i", "light", button);
+    const words = element("span", "", button);
+    element("b", "", words, name);
+    const state = element("small", "", words);
+    button.addEventListener("click", () => choose(slug));
+    sensorButtons.set(slug, { button, state });
+  }
+  target = status.active ? status.active.target : "clay";
+
+  const main = byId("groups");
+  for (const [position, title] of GROUPS) {
+    element("h3", "", main, title);
+    const grid = element("div", "cards", main);
+    for (const preset of status.presets.filter((p) => p.position === position)) {
+      const card = element("article", "card", grid);
+      element("b", "", card, preset.title);
+      const tag = element("span", "tag", card);
+      element("p", "", card, preset.detail);
+      element("p", "expect", card, preset.expect);
+      const button = element("button", "launch", card, "LAUNCH");
+      button.type = "button";
+      button.addEventListener("click", () => act(() => post("/api/launch", { preset: preset.id, target })));
+      launchButtons.set(preset.id, button);
+      cards.set(preset.id, { card, tag, preset });
+    }
+  }
+  built = true;
+}
+
+function describeSensor(live) {
+  if (!live) return "No data";
+  if (!live.online) return "Offline";
+  const band = BANDS[live.band] || "Online";
+  return live.trust === null || live.trust === undefined ? band : `${band} · trust ${live.trust.toFixed(2)}`;
+}
+
+function sensorClass(live) {
+  if (!live || !live.online) return "offline";
+  return live.band === "quarantined" ? "red" : live.band === "de-weighted" ? "orange" : "green";
+}
+
+function show(status) {
+  latest = status;
+  byId("day").textContent = status.clock
+    ? `${status.clock.day} · ${status.clock.running ? "running" : "paused"}`
+    : "Base station not reachable";
+  const running = byId("running");
+  if (status.active) {
+    const name = status.stations[status.active.target];
+    const note = status.active.rehearsed ? "" : " (not the recommended sensor)";
+    running.textContent = `Running: ${status.active.title} on ${name}, from ${status.active.onset}${note}`;
+    running.className = "running on";
+  } else {
+    running.textContent = "No attack running";
+    running.className = "running";
+  }
+
+  const targetName = status.stations[target];
+  byId("target-name").textContent = targetName;
+  for (const [slug, { button, state }] of sensorButtons) {
+    const live = status.live ? status.live[slug] : null;
+    state.textContent = describeSensor(live);
+    button.className = `sensor ${sensorClass(live)}${slug === target ? " chosen" : ""}`;
+    button.setAttribute("aria-pressed", String(slug === target));
+  }
+  for (const [id, { card, tag, preset }] of cards) {
+    const active = status.active && status.active.preset === id && status.active.target === target;
+    card.className = active ? "card active" : "card";
+    const recommended = preset.target === target;
+    tag.textContent = recommended ? "Recommended sensor" : `Recommended: ${status.stations[preset.target]}`;
+    tag.className = recommended ? "tag good" : "tag";
+    const button = launchButtons.get(id);
+    button.textContent = `LAUNCH ON ${targetName.toUpperCase()}`;
+    button.setAttribute("aria-label", `Launch ${preset.title} on ${targetName}`);
+  }
+}
+
+async function refresh() {
+  try {
+    const reply = await fetch("/api/status");
+    if (!reply.ok) throw new Error();
+    const status = await reply.json();
+    if (!built) build(status);
+    show(status);
+  } catch {
+    byId("day").textContent = "Connection lost";
+  }
+}
+
+byId("stop").addEventListener("click", () => act(() => post("/api/stop")));
+byId("reset").addEventListener("click", () => act(() => post("/api/reset")));
+refresh();
+setInterval(refresh, 1000);

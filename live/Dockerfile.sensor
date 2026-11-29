@@ -1,0 +1,21 @@
+# One field sensor. It contains the signing code only: no model, no base-station code.
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app
+
+COPY live/requirements-sensor.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements.txt
+
+COPY src/sensorguard/__init__.py /app/sensorguard/__init__.py
+COPY src/sensorguard/trust/ /app/sensorguard/trust/
+COPY src/sensorguard/live/__init__.py src/sensorguard/live/contract.py src/sensorguard/live/attacks.py src/sensorguard/live/sensor.py /app/sensorguard/live/
+
+# The Python image ships without compiled files. Compiling here makes a container start much faster on stage.
+RUN python -m compileall -q /usr/local/lib/python3.12 /app
+
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin sensor \
+    && mkdir /state /control && chown sensor /state /control
+USER 10001
+
+# Exec form: Python is the main process, so it receives Docker's stop signal and can say goodbye.
+CMD ["python", "-m", "sensorguard.live.sensor"]

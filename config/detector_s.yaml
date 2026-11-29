@@ -153,6 +153,9 @@ replay:
   block_days: 7
   max_lag_days: 730
   tolerance: 0.05
+  # true (Phase 2): a day is judged only on the window ending on it, so nothing uses future days and a
+  # 7-day replay is confirmed on its 7th day.  The Phase 1 results (tag phase1-final) used false.
+  causal: true
   columns:
     temp_c: station_temp_c
     rh_pct: station_rh_pct

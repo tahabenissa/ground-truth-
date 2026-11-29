@@ -1,0 +1,97 @@
+{
+  "days_per_second": 1,
+  "runs": [
+    {
+      "run": 1,
+      "p2": true,
+      "p1": true,
+      "farm": "2024-07-18",
+      "farm_levels": [
+        2,
+        1
+      ],
+      "only_target": true,
+      "p3": true,
+      "seconds": 36.3,
+      "reset_seconds": 7.4,
+      "reset_ok": true
+    },
+    {
+      "run": 2,
+      "p2": true,
+      "p1": true,
+      "farm": "2024-07-18",
+      "farm_levels": [
+        2,
+        1
+      ],
+      "only_target": true,
+      "p3": true,
+      "seconds": 36.3,
+      "reset_seconds": 7.78,
+      "reset_ok": true
+    },
+    {
+      "run": 3,
+      "p2": true,
+      "p1": true,
+      "farm": "2024-07-18",
+      "farm_levels": [
+        2,
+        1
+      ],
+      "only_target": true,
+      "p3": true,
+      "seconds": 36.4,
+      "reset_seconds": 7.16,
+      "reset_ok": true
+    }
+  ],
+  "checks": [
+    {
+      "check": "All five sensors are online",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Man in the middle caught, station stays green, 3 of 3",
+      "passed": true,
+      "detail": "3 of 3"
+    },
+    {
+      "check": "Hacked sensor quarantined, 3 of 3",
+      "passed": true,
+      "detail": "3 of 3"
+    },
+    {
+      "check": "Only the hacked station changed color, 3 of 3",
+      "passed": true,
+      "detail": "3 of 3"
+    },
+    {
+      "check": "Server break-in named, 3 of 3",
+      "passed": true,
+      "detail": "3 of 3"
+    },
+    {
+      "check": "Reset returns to a clean state, 3 of 3",
+      "passed": true,
+      "detail": "3 of 3"
+    },
+    {
+      "check": "The farm decision differs with SensorGuard, 3 of 3",
+      "passed": true,
+      "detail": "2024-07-18, 2024-07-18, 2024-07-18"
+    },
+    {
+      "check": "Each demo fits in 120 s",
+      "passed": true,
+      "detail": "36.3 s, 36.3 s, 36.4 s"
+    },
+    {
+      "check": "Reset under 10 s",
+      "passed": true,
+      "detail": "7.4 s, 7.78 s, 7.16 s"
+    }
+  ]
+}

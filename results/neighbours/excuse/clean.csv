@@ -1,0 +1,16 @@
+station,variant,orange_days,red_days,quarantines,decision_days_changed,red_days_in_jan_feb,not_green_in_demo_window
+manhattan,current,9,22,1,0.0,22,0
+manhattan,excuse_trust,23,0,0,0.0,0,0
+manhattan,excuse_today,20,0,0,0.0,0,0
+rocky-ford,current,24,0,0,0.0,0,0
+rocky-ford,excuse_trust,4,0,0,0.0,0,0
+rocky-ford,excuse_today,9,0,0,0.0,0,0
+ashland,current,15,0,0,0.0,0,0
+ashland,excuse_trust,0,0,0,0.0,0,0
+ashland,excuse_today,0,0,0,0.0,0,0
+rock-springs,current,10,35,1,0.0,35,0
+rock-springs,excuse_trust,42,0,0,0.0,0,0
+rock-springs,excuse_today,37,0,0,0.0,0,0
+clay,current,3,26,1,0.00273224043715847,26,0
+clay,excuse_trust,24,0,0,0.0,0,0
+clay,excuse_today,20,0,0,0.0,0,0

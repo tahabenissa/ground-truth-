@@ -1,0 +1,13 @@
+{
+  "commit": "c21c838",
+  "tag": "phase1-final",
+  "command": "python scripts/run_all.py",
+  "date": "2026-11-23",
+  "sha256": {
+    "by_attack.csv": "268734c319e35e3c0c92db6a4379a832216fe11da4cd4a5fa3ff7260f7e321a5",
+    "by_variable.csv": "e3a722d7ac684da815f480a1836a39c7a1a4b75792feb7e085188ae27617c823",
+    "false_alarms.csv": "80a56df5d234ff0946a3e36cfb935679bf42bd6f48924da91ee78a54d259e3b8",
+    "runs.csv": "fc9a1f9fca99847ca705932a97e814eae238f8d76d57ca693f2dcf25ea4f652a",
+    "summary.md": "dd8ad376d44c610c5fb78167b9ce7ea0f6e733402e4223467d1a27b9d0e330dc"
+  }
+}

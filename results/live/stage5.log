@@ -1,0 +1,11 @@
+base-1        | INFO:     Started server process [1]
+base-1        | INFO:     Waiting for application startup.
+base-1        | INFO:     Application startup complete.
+base-1        | INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+link-proxy-1  | link proxy forwarding to http://base:8000
+intruder-1    | intruder waiting
+intruder-1    | rewrote ashland temp_c on 2024-06-28
+intruder-1    | rewrote ashland temp_c on 2024-07-01
+intruder-1    | rewrote ashland temp_c on 2024-07-02
+intruder-1    | rewrote ashland temp_c on 2024-07-05
+intruder-1    | rewrote ashland temp_c on 2024-07-07

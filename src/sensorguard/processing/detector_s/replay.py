@@ -134,7 +134,11 @@ class ReplayDetector(Detector):
 
     def score(self, test: pd.DataFrame, params: dict, cfg: dict) -> pd.DataFrame:
         best, _lag = self._scan(test, params)
-        day = _day_scores(best, params["block_days"])
+        # causal: a day is judged only on the window that ENDS on it, so no later day is used and a
+        # replay is confirmed when its last copied day arrives.  Otherwise (the Phase 1 reports) a day
+        # also takes the windows ending up to block_days - 1 days later, which needs the future.
+        causal = bool(cfg.get("replay", {}).get("causal", False))
+        day = best.copy() if causal else _day_scores(best, params["block_days"])
         any_nan = test[params["columns"]].isna().any(axis=1).to_numpy()
         day = np.where(any_nan, np.nan, day)
         flag = np.isfinite(day) & (day < params["threshold"])

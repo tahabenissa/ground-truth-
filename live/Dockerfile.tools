@@ -1,0 +1,18 @@
+# The demo's attack tools: the link proxy, the attacker page and the server intruder. No model and no station key.
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app
+
+COPY live/requirements-tools.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements.txt
+
+COPY src/sensorguard/__init__.py /app/sensorguard/__init__.py
+COPY src/sensorguard/trust/ /app/sensorguard/trust/
+COPY src/sensorguard/live/__init__.py src/sensorguard/live/contract.py src/sensorguard/live/attacks.py src/sensorguard/live/proxy.py src/sensorguard/live/attacker.py src/sensorguard/live/intruder.py /app/sensorguard/live/
+COPY src/sensorguard/live/static_attacker/ /app/sensorguard/live/static_attacker/
+
+RUN python -m compileall -q /usr/local/lib/python3.12 /app
+
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin tools \
+    && mkdir /control /truth /data && chown tools /control /truth /data
+USER 10001

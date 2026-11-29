@@ -22,7 +22,12 @@ requests==2.34.2       # NASA POWER, FAWN
 ksmesopy==0.7.3        # Kansas Mesonet (only needed to re-download)
 python-dotenv==1.2.4   # scripts/check_cdse.py (Copernicus credentials from .env)
 
+# live network (Phase 2): the images use live/requirements-*.txt
+fastapi==0.165.0
+uvicorn==0.54.0
+
 # tests and reports
 pytest==9.1.1
+httpx==0.28.1          # FastAPI test client
 tabulate==0.10.0       # Markdown tables in results/*/summary.md
 pypdf==6.21.2          # report PDF metadata (scripts/build_report.py; the PDF is printed by Microsoft Edge)

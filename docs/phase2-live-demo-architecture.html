@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SensorGuard · Live demo architecture</title>
+<style>
+  @page { size: A4; margin: 15mm 15mm 15mm 15mm; }
+  :root { --ink:#1c4b89; --ink2:#4f73a3; --hair:#c9d7ea; --tint:#eef3fa; --red:#c8402a; --green:#2f7d4f; --orange:#d98a1f; --gray:#8a97ab; --text:#1d2633; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Calibri", sans-serif; color: var(--text); font-size: 10pt; line-height: 1.38; margin: 0; }
+  h1 { font-size: 27pt; color: var(--ink); margin: 0 0 4pt; line-height: 1.1; }
+  h2 { font-size: 16pt; color: var(--ink); margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid var(--ink); }
+  h3 { font-size: 12pt; color: var(--ink); margin: 11pt 0 4pt; }
+  p { margin: 0 0 7pt; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .lead { font-size: 12pt; color: var(--ink2); }
+  .small { font-size: 8.8pt; color: #55627a; }
+  .box { border: 1.5px solid var(--ink); padding: 6pt 9pt; margin: 6pt 0; border-radius: 3pt; break-inside: avoid; }
+  .box p:last-child, .box ul:last-child, .box ol:last-child { margin-bottom: 0; }
+  .tint { background: var(--tint); border: none; }
+  .warn { border-color: var(--red); }
+  .warn b.t { color: var(--red); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 9pt; }
+  .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7pt; }
+  table { border-collapse: collapse; width: 100%; margin: 5pt 0 6pt; font-size: 8.9pt; }
+  th { background: var(--ink); color: #fff; text-align: left; padding: 3pt 5pt; font-weight: 600; }
+  td { border-bottom: 1px solid var(--hair); padding: 2.8pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7f9fd; }
+  ul, ol { margin: 0 0 7pt 15pt; padding: 0; }
+  li { margin-bottom: 2.5pt; }
+  .kicker { font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
+  svg { display: block; margin: 4pt auto; max-width: 100%; }
+  svg text { font-family: "Segoe UI", sans-serif; }
+  .cover { height: 262mm; display: flex; flex-direction: column; }
+  .cover .band { border: 2px solid var(--ink); padding: 14pt 16pt; margin-top: 16pt; }
+  .plain td { border: none; padding: 2pt 6pt; background: none !important; }
+  code { font-family: Consolas, monospace; font-size: 8.8pt; background: var(--tint); padding: 0 3pt; }
+  pre { font-family: Consolas, monospace; font-size: 8.5pt; line-height: 1.32; background: var(--tint); padding: 6pt 8pt; margin: 4pt 0 7pt; white-space: pre-wrap; border-radius: 3pt; }
+  .dot { display: inline-block; width: 8pt; height: 8pt; border-radius: 50%; margin-right: 3pt; vertical-align: -0.5pt; }
+  .g { background: var(--green); } .o { background: var(--orange); } .r { background: var(--red); } .y { background: var(--gray); }
+  .tag { display: inline-block; font-size: 7.6pt; font-weight: 700; padding: 0.5pt 5pt; border-radius: 2pt; color: #fff; white-space: nowrap; }
+  .ex { background: var(--green); } .ad { background: var(--orange); } .nw { background: var(--ink); }
+  .scene { border: 1.5px solid var(--ink); border-radius: 3pt; padding: 5pt 7pt; font-size: 9pt; break-inside: avoid; }
+  .scene b.n { display: block; color: var(--ink); font-size: 10pt; margin-bottom: 2pt; }
+  .card-h { font-weight: 700; color: var(--ink); font-size: 10.5pt; margin-bottom: 3pt; }
+  .card-r { color: var(--red); }
+  .say { color: var(--ink2); font-style: italic; }
+  /* screen mock-ups */
+  .screen { border: 2px solid var(--ink); border-radius: 4pt; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; font-size: 8.8pt; }
+  .pane { padding: 7pt 9pt; }
+  .pane.atk { background: #fdf3f1; border-right: 2px solid var(--ink); }
+  .pane-t { font-weight: 700; font-size: 9.5pt; margin-bottom: 4pt; }
+  .btn { display: inline-block; border: 1px solid var(--red); color: var(--red); border-radius: 2pt; padding: 0.5pt 5pt; margin: 1pt 2pt 1pt 0; background: #fff; font-size: 8.3pt; }
+  .btn.on { background: var(--red); color: #fff; font-weight: 700; }
+  .row { display: flex; justify-content: space-between; border-bottom: 1px solid var(--hair); padding: 1.6pt 0; }
+  .row:last-child { border-bottom: none; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="page cover">
+  <div class="kicker">TSYP14 Technical Challenge · Track 2 · Phase 2</div>
+  <h1 style="margin-top:10pt">SensorGuard<br>Live demo architecture</h1>
+  <p class="lead">What we will build, how every part talks to the others, and what the jury will see.</p>
+  <div class="band">
+    <table class="plain" style="font-size:10.5pt;margin:0">
+      <tr><td><b>Team</b></td><td>Taha Ben Issa · Mayssa Ben Amar · Emna Ammar · Samar Jbili</td></tr>
+      <tr><td><b>Written</b></td><td>Saturday 21 November 2026</td></tr>
+      <tr><td><b>Status</b></td><td><b>This is a design. The live system is not built yet.</b> Section 10 says exactly what already exists from Phase 1 and what is new.</td></tr>
+      <tr><td><b>Deadline</b></td><td>Friday 11 December 2026. We submit on Thursday 10 December.</td></tr>
+      <tr><td><b>Replaces</b></td><td>The "5 sensor VMs" of <code>phase2-plan.pdf</code>. Sensors are now <b>Docker containers</b>.</td></tr>
+    </table>
+  </div>
+  <h3 style="margin-top:18pt">What is inside</h3>
+  <table class="plain" style="font-size:10pt">
+    <tr><td>1</td><td>The demo, as the jury will see it</td></tr>
+    <tr><td>2</td><td>The whole architecture on one page</td></tr>
+    <tr><td>3</td><td>Every part and its job</td></tr>
+    <tr><td>4</td><td>The journey of one reading</td></tr>
+    <tr><td>5</td><td>Green, gray and the other colors</td></tr>
+    <tr><td>6</td><td>The attacks: man in the middle, hacked sensor, server intruder</td></tr>
+    <tr><td>7</td><td>The brain of the base station: how a lie is caught</td></tr>
+    <tr><td>8</td><td>The two dashboards</td></tr>
+    <tr><td>9</td><td>The demo on stage, second by second</td></tr>
+    <tr><td>10</td><td>Where it runs, and what already exists</td></tr>
+    <tr><td>11</td><td>Who builds what, the order of work, open decisions, words to know</td></tr>
+  </table>
+  <div class="box tint" style="margin-top:auto">
+    <b>The idea in four sentences.</b> Five Docker containers play five real Kansas weather stations. When we start a container on the projector, its station turns <b>green</b> on the jury's phones, and when we stop it, it turns <b>gray</b>. Then we open our private attacker page and choose: <b>stand in the middle</b> of the network, or <b>hack the sensor itself</b>. The jury watches the base station catch each attack live, including the hard case where the signature is perfect and the data is lying.
+  </div>
+</section>
+
+<!-- ============================================================ 1 DEMO -->
+<section class="page">
+  <h2>1 · The demo, as the jury will see it</h2>
+  <p>Before we talk about technology, here is the experience we are building. The jury scans a QR code and gets our dashboard on their phones. We show our terminal on the datashow.</p>
+
+  <div class="three">
+    <div class="scene"><b class="n">① The network is empty</b>The map shows five stations around Manhattan, Kansas. All are <span class="dot y"></span>gray, because no sensor is running.</div>
+    <div class="scene"><b class="n">② We start the sensors</b>We type one command per sensor on the projector. Each station turns <span class="dot g"></span>green on every phone, within a second.</div>
+    <div class="scene"><b class="n">③ We stop one</b>We stop Clay. It turns <span class="dot y"></span>gray, and the other four keep working. We start it again and it comes back.</div>
+    <div class="scene"><b class="n">④ We become the attacker</b>We open our private page. The projector splits in two: <b style="color:var(--red)">attacker</b> on the left, <b style="color:var(--ink)">defender</b> on the right.</div>
+    <div class="scene"><b class="n">⑤ Man in the middle</b>We change a value on the network. The signature breaks and the packet is rejected at once. <b>The link</b> turns <span class="dot r"></span>red, and the honest sensor stays green.</div>
+    <div class="scene"><b class="n">⑥ Hack the sensor</b>The sensor now lies <i>and signs the lie</i>. The dashboard says "signature valid ✓". After a few seconds the station goes <span class="dot o"></span>orange, then <span class="dot r"></span>red.</div>
+  </div>
+
+  <div class="box tint" style="margin-top:9pt">
+    <b>The sentence the jury must remember.</b> <span class="say">"The signature is perfect, but the data is lying, and we still caught it."</span> Anyone can show a broken signature. Catching a <b>validly signed lie</b> is what makes SensorGuard different.
+  </div>
+
+  <h3>Why we use real stations</h3>
+  <p>Each container replays the real 2024 measurements of one real station of the Kansas Mesonet network. These five stations are close to each other, so on a normal day they see almost the same weather. That is what lets them act as witnesses for each other.</p>
+  <table>
+    <tr><th>Station (container)</th><th>Distance to Manhattan</th><th>Role in the demo</th></tr>
+    <tr><td><b>Manhattan</b> (<code>sensor-manhattan</code>)</td><td>0 km</td><td>First station we start</td></tr>
+    <tr><td><b>Rocky Ford</b> (<code>sensor-rocky-ford</code>)</td><td>2.7 km</td><td>Target of the man-in-the-middle attack</td></tr>
+    <tr><td><b>Ashland Bottoms</b> (<code>sensor-ashland</code>)</td><td>10 km</td><td>Target of the hacked-sensor attack</td></tr>
+    <tr><td><b>Rock Springs</b> (<code>sensor-rock-springs</code>)</td><td>47 km</td><td>Honest witness</td></tr>
+    <tr><td><b>Clay</b> (<code>sensor-clay</code>)</td><td>53 km</td><td>The one we stop and restart on stage</td></tr>
+  </table>
+  <p class="small">The data is 2024 because our models learn on 2021–2023 and must be judged on a year they never saw. To keep the demo short, time runs fast: <b>1 simulated day per real second</b>. The speed is one setting.</p>
+
+  <div class="box">
+    <b>What is real and what is simulated?</b> We say this openly if the jury asks.
+    <ul style="margin-top:3pt">
+      <li><b>Real:</b> the weather data, the signatures, the network traffic, the containers, the detection, the live dashboard.</li>
+      <li><b>Simulated:</b> the physical sensor (a container replays its data), the speed of time, and how the attacker got in (a click stands for the hacking step).</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================================================ 2 ARCHITECTURE -->
+<section class="page">
+  <h2>2 · The whole architecture on one page</h2>
+  <p>There are two sides. On the left, the <b>field</b>: sensors, the network they use, and the attacker. On the right, the <b>base station</b>: it receives everything, trusts nothing, and tells the dashboards what is happening.</p>
+
+  <svg viewBox="0 0 720 478" width="100%">
+    <defs>
+      <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1c4b89"/></marker>
+      <marker id="rr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c8402a"/></marker>
+    </defs>
+    <!-- zones -->
+    <rect x="6" y="6" width="304" height="346" fill="#f7f9fd" stroke="#4f73a3" stroke-dasharray="5 4"/>
+    <text x="16" y="25" font-size="11" font-weight="700" fill="#1c4b89">THE FIELD</text>
+    <text x="84" y="25" font-size="10" fill="#4f73a3">Docker: our PC, or Vultr VM 1</text>
+    <rect x="372" y="6" width="342" height="346" fill="#f7f9fd" stroke="#4f73a3" stroke-dasharray="5 4"/>
+    <text x="384" y="25" font-size="11" font-weight="700" fill="#1c4b89">BASE STATION</text>
+    <text x="478" y="25" font-size="10" fill="#4f73a3">Docker: Vultr VM 2</text>
+
+    <!-- sensors -->
+    <g font-size="11" text-anchor="middle">
+      <g fill="#fff" stroke="#2f7d4f" stroke-width="1.6">
+        <rect x="16" y="38" width="124" height="34" rx="3"/><rect x="16" y="80" width="124" height="34" rx="3"/><rect x="16" y="122" width="124" height="34" rx="3"/><rect x="16" y="164" width="124" height="34" rx="3"/><rect x="16" y="206" width="124" height="34" rx="3"/>
+      </g>
+      <g font-weight="700" fill="#1c4b89">
+        <text x="78" y="52">Manhattan</text><text x="78" y="94">Rocky Ford</text><text x="78" y="136">Ashland Bottoms</text><text x="78" y="178">Rock Springs</text><text x="78" y="220">Clay</text>
+      </g>
+      <g font-size="8.5" fill="#4f73a3">
+        <text x="78" y="65">own key · own data</text><text x="78" y="107">own key · own data</text><text x="78" y="149">own key · own data</text><text x="78" y="191">own key · own data</text><text x="78" y="233">own key · own data</text>
+      </g>
+    </g>
+    <!-- sensors to proxy -->
+    <g stroke="#1c4b89" stroke-width="1.4" fill="none">
+      <path d="M140,55 L168,55 L168,139"/><path d="M140,97 L168,97"/><path d="M140,181 L168,181 L168,139"/><path d="M140,223 L168,223 L168,181"/>
+      <path d="M140,139 L186,139" marker-end="url(#b)"/>
+    </g>
+    <!-- proxy -->
+    <rect x="188" y="96" width="112" height="86" rx="3" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+    <text x="244" y="118" font-size="11.5" font-weight="700" fill="#1c4b89" text-anchor="middle">Link proxy</text>
+    <text x="244" y="134" font-size="9" fill="#1d2633" text-anchor="middle">the "road" every</text>
+    <text x="244" y="146" font-size="9" fill="#1d2633" text-anchor="middle">packet travels on</text>
+    <text x="244" y="168" font-size="9" fill="#c8402a" font-weight="700" text-anchor="middle">P2 strikes here</text>
+
+    <!-- attacker -->
+    <rect x="16" y="272" width="284" height="68" rx="3" fill="#fdf3f1" stroke="#c8402a" stroke-width="2"/>
+    <text x="158" y="295" font-size="12" font-weight="700" fill="#c8402a" text-anchor="middle">Attacker controller</text>
+    <text x="158" y="311" font-size="9.5" fill="#1d2633" text-anchor="middle">receives our clicks, launches the chosen attack,</text>
+    <text x="158" y="324" font-size="9.5" fill="#1d2633" text-anchor="middle">writes the true attack to a separate log</text>
+    <path d="M78,272 L78,242" stroke="#c8402a" stroke-width="1.8" fill="none" marker-end="url(#rr)"/>
+    <text x="85" y="261" font-size="10" font-weight="700" fill="#c8402a">P1 hack the sensor</text>
+    <path d="M244,272 L244,184" stroke="#c8402a" stroke-width="1.8" fill="none" marker-end="url(#rr)"/>
+    <text x="250" y="232" font-size="10" font-weight="700" fill="#c8402a">P2</text>
+    <path d="M300,306 L352,306 L352,126 L382,126" stroke="#c8402a" stroke-width="1.8" stroke-dasharray="5 3" fill="none" marker-end="url(#rr)"/>
+    <text x="341" y="324" font-size="10" font-weight="700" fill="#c8402a">P3</text>
+
+    <!-- HTTPS -->
+    <path d="M300,139 L335,139 L335,58 L382,58" stroke="#1c4b89" stroke-width="2" fill="none" marker-end="url(#b)"/>
+    <text x="340" y="50" font-size="9.5" font-weight="700" fill="#1c4b89" text-anchor="middle">HTTPS</text>
+
+    <!-- base station -->
+    <rect x="384" y="36" width="318" height="44" rx="3" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+    <text x="543" y="54" font-size="11.5" font-weight="700" fill="#1c4b89" text-anchor="middle">① The gate (Layer 1)</text>
+    <text x="543" y="70" font-size="9.5" fill="#1d2633" text-anchor="middle">checks signature, sequence number and hash chain</text>
+    <rect x="384" y="102" width="150" height="42" rx="3" fill="#fff" stroke="#1c4b89" stroke-width="1.5"/>
+    <text x="459" y="119" font-size="10.5" font-weight="700" fill="#1c4b89" text-anchor="middle">Ledger + database</text>
+    <text x="459" y="134" font-size="9" fill="#1d2633" text-anchor="middle">history nobody can rewrite</text>
+    <rect x="546" y="102" width="156" height="42" rx="3" fill="#fff" stroke="#1c4b89" stroke-width="1.5"/>
+    <text x="624" y="119" font-size="10.5" font-weight="700" fill="#1c4b89" text-anchor="middle">Presence</text>
+    <text x="624" y="134" font-size="9" fill="#1d2633" text-anchor="middle">who is alive? green / gray</text>
+    <path d="M459,80 L459,100" stroke="#1c4b89" stroke-width="1.4" marker-end="url(#b)"/>
+    <path d="M624,80 L624,100" stroke="#1c4b89" stroke-width="1.4" marker-end="url(#b)"/>
+
+    <rect x="384" y="160" width="318" height="74" rx="3" fill="#eef3fa" stroke="#1c4b89" stroke-width="1.5"/>
+    <text x="543" y="176" font-size="11" font-weight="700" fill="#1c4b89" text-anchor="middle">② Four witnesses, for each station (Layer 2)</text>
+    <g fill="#fff" stroke="#1c4b89"><rect x="392" y="186" width="71" height="38" rx="2"/><rect x="471" y="186" width="71" height="38" rx="2"/><rect x="550" y="186" width="71" height="38" rx="2"/><rect x="629" y="186" width="66" height="38" rx="2"/></g>
+    <g font-size="9" text-anchor="middle" fill="#1c4b89" font-weight="700">
+      <text x="427" y="202">NASA</text><text x="427" y="214">POWER</text>
+      <text x="506" y="202">Sentinel-2</text><text x="506" y="214" font-weight="400">satellite</text>
+      <text x="585" y="202">Own model</text><text x="585" y="214" font-weight="400">its past</text>
+      <text x="662" y="202">Neighbours</text><text x="662" y="214" font-weight="400">the others</text>
+    </g>
+    <path d="M459,144 L459,158" stroke="#1c4b89" stroke-width="1.4" marker-end="url(#b)"/>
+    <rect x="384" y="246" width="318" height="40" rx="3" fill="#fff" stroke="#1c4b89" stroke-width="2"/>
+    <text x="543" y="263" font-size="11" font-weight="700" fill="#1c4b89" text-anchor="middle">③ Fusion and trust (Layer 3)</text>
+    <text x="543" y="278" font-size="9.5" fill="#1d2633" text-anchor="middle">probability of attack → trust score → graded action</text>
+    <path d="M543,234 L543,244" stroke="#1c4b89" stroke-width="1.4" marker-end="url(#b)"/>
+    <rect x="384" y="298" width="318" height="42" rx="3" fill="#fff" stroke="#1c4b89" stroke-width="1.5"/>
+    <text x="543" y="316" font-size="10.5" font-weight="700" fill="#1c4b89" text-anchor="middle">Live server</text>
+    <text x="543" y="331" font-size="9.2" fill="#1d2633" text-anchor="middle">pushes every change to the screens (Server-Sent Events)</text>
+    <path d="M543,286 L543,296" stroke="#1c4b89" stroke-width="1.4" marker-end="url(#b)"/>
+
+    <!-- screens -->
+    <rect x="16" y="396" width="284" height="74" rx="3" fill="#fff" stroke="#c8402a" stroke-width="1.8"/>
+    <text x="158" y="416" font-size="11.5" font-weight="700" fill="#c8402a" text-anchor="middle">Our laptop on the datashow</text>
+    <text x="158" y="433" font-size="9.5" fill="#1d2633" text-anchor="middle">terminal to start and stop containers</text>
+    <text x="158" y="447" font-size="9.5" fill="#1d2633" text-anchor="middle">+ private attacker page</text>
+    <text x="158" y="461" font-size="8.7" fill="#4f73a3" text-anchor="middle">reached through an SSH tunnel, with a password</text>
+    <path d="M158,396 L158,342" stroke="#c8402a" stroke-width="1.8" fill="none" marker-end="url(#rr)"/>
+    <rect x="384" y="396" width="150" height="74" rx="3" fill="#fff" stroke="#1c4b89" stroke-width="1.8"/>
+    <text x="459" y="418" font-size="11.5" font-weight="700" fill="#1c4b89" text-anchor="middle">Jury phones</text>
+    <text x="459" y="436" font-size="9.5" fill="#1d2633" text-anchor="middle">public dashboard</text>
+    <text x="459" y="450" font-size="9.5" fill="#1d2633" text-anchor="middle">QR code, read only</text>
+    <rect x="546" y="396" width="156" height="74" rx="3" fill="#fff" stroke="#1c4b89" stroke-width="1.8"/>
+    <text x="624" y="418" font-size="11.5" font-weight="700" fill="#1c4b89" text-anchor="middle">Datashow</text>
+    <text x="624" y="436" font-size="9.5" fill="#1d2633" text-anchor="middle">same dashboard, on the</text>
+    <text x="624" y="450" font-size="9.5" fill="#1d2633" text-anchor="middle">right half of the screen</text>
+    <path d="M459,340 L459,394" stroke="#1c4b89" stroke-width="1.6" marker-end="url(#b)"/>
+    <path d="M624,340 L624,394" stroke="#1c4b89" stroke-width="1.6" marker-end="url(#b)"/>
+  </svg>
+
+  <div class="two">
+    <div class="box tint">
+      <b>Three places to attack</b>
+      <ul style="margin-top:3pt">
+        <li><b style="color:var(--red)">P1</b> at the sensor, before it signs</li>
+        <li><b style="color:var(--red)">P2</b> on the link, after it signs</li>
+        <li><b style="color:var(--red)">P3</b> inside the server, after the checks</li>
+      </ul>
+    </div>
+    <div class="box tint">
+      <b>The golden rule of the design</b>
+      <p style="margin-top:3pt">All intelligence lives on the base station. The sensor only <b>reads, signs and sends</b>. If a sensor is hacked, the attacker must not be able to touch the model that judges it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 3 PARTS -->
+<section class="page">
+  <h2>3 · Every part and its job</h2>
+  <p>The system is a set of <b>small programs</b>, each in its own Docker container, all started with Docker Compose.</p>
+  <table>
+    <tr><th style="width:21%">Container</th><th style="width:7%">How many</th><th style="width:16%">Runs on</th><th>Its only job</th></tr>
+    <tr><td><b>sensor-*</b></td><td>5</td><td>Field</td><td>Reads the row of today from its own station file, signs it with its own private key, and sends it. Sends a signed "I'm alive" every second.</td></tr>
+    <tr><td><b>link-proxy</b></td><td>1</td><td>Field</td><td>The network road. Normally it forwards every packet untouched. In an attack it changes, resends or blocks packets.</td></tr>
+    <tr><td><b>attacker</b></td><td>1</td><td>Field</td><td>Serves the private attacker page and turns each click into a command for a sensor, the proxy or the intruder.</td></tr>
+    <tr><td><b>intruder</b></td><td>1</td><td>Base VM</td><td>Only for the P3 demo: rewrites one saved row in the database, like a hacker inside our server.</td></tr>
+    <tr><td><b>base</b></td><td>1</td><td>Base VM</td><td>The main program: the gate, presence, the four witnesses, fusion, trust, the shared clock.</td></tr>
+    <tr><td><b>database</b> (SQLite file)</td><td>1 volume</td><td>Base VM</td><td>Readings, verdicts, trust history, the ledger, and each station's last sequence number.</td></tr>
+    <tr><td><b>dashboard</b></td><td>1</td><td>Base VM</td><td>The public web page for phones. It only reads. It has no button that can change anything.</td></tr>
+    <tr><td><b>caddy</b></td><td>1</td><td>Base VM</td><td>The front door: gives us HTTPS and a clean address for the QR code.</td></tr>
+    <tr><td><b>sensor volumes</b></td><td>5</td><td>Field</td><td>Small private storage per sensor: its key, its last sequence number and its last hash. They survive a restart.</td></tr>
+  </table>
+
+  <h3>Who is allowed to talk to whom</h3>
+  <table>
+    <tr><th style="width:32%">From → to</th><th style="width:20%">Network</th><th>What travels</th></tr>
+    <tr><td>Sensor → link proxy</td><td>Private Docker network</td><td>Signed binary records (readings and heartbeats)</td></tr>
+    <tr><td>Link proxy → base</td><td>HTTPS</td><td>The same records, forwarded</td></tr>
+    <tr><td>Sensor → base (clock)</td><td>Through the proxy</td><td>"What day is it?" so all stations stay on the same simulated day</td></tr>
+    <tr><td>Attacker → sensor, proxy</td><td>Private Docker network</td><td>Attack commands. Never reachable from the internet</td></tr>
+    <tr><td>Attacker → intruder</td><td>Private Vultr network</td><td>The P3 command. Never reachable from the internet</td></tr>
+    <tr><td>Base → phones</td><td>HTTPS (public)</td><td>Live status, read only</td></tr>
+    <tr><td>Our laptop → attacker page</td><td>SSH tunnel + password</td><td>Our clicks</td></tr>
+  </table>
+
+  <div class="box warn">
+    <b class="t">Why the proxy sits before HTTPS.</b> HTTPS would block a man-in-the-middle by itself, and the jury would never see <b>our own signature</b> doing the work. So the proxy touches the packet <b>before</b> it enters the HTTPS tunnel. In a real deployment both stay on.
+  </div>
+
+  <div class="two">
+    <div class="box">
+      <b>Keys: who holds what</b>
+      <ul style="margin-top:3pt">
+        <li>Each sensor holds <b>only its own private key</b>.</li>
+        <li>The base station holds <b>only public keys</b>.</li>
+        <li>The root key stays <b>off the servers</b>. No key goes into Git.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <b>Why containers and not 5 VMs?</b>
+      <ul style="margin-top:3pt">
+        <li>A sensor is tiny, so a VM each wastes memory and setup time.</li>
+        <li>A container starts in seconds, which is perfect on stage.</li>
+        <li>Each one still has its own key, data and storage.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 4 JOURNEY -->
+<section class="page">
+  <h2>4 · The journey of one reading</h2>
+  <p>Follow one reading from Ashland Bottoms, from the moment it is read until it reaches a phone. This happens once per simulated day, so <b>once per second</b> in the demo.</p>
+
+  <svg viewBox="0 0 720 112" width="100%">
+    <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1c4b89"/></marker></defs>
+    <g fill="#fff" stroke="#1c4b89" stroke-width="1.6">
+      <rect x="4" y="24" width="84" height="56" rx="3"/><rect x="106" y="24" width="84" height="56" rx="3"/><rect x="208" y="24" width="84" height="56" rx="3"/><rect x="310" y="24" width="84" height="56" rx="3"/><rect x="412" y="24" width="84" height="56" rx="3"/><rect x="514" y="24" width="84" height="56" rx="3"/><rect x="616" y="24" width="100" height="56" rx="3"/>
+    </g>
+    <g font-size="10.5" font-weight="700" fill="#1c4b89" text-anchor="middle">
+      <text x="46" y="50">Read</text><text x="148" y="50">Sign</text><text x="250" y="50">Travel</text><text x="352" y="50">Gate</text><text x="454" y="50">Witnesses</text><text x="556" y="50">Trust</text><text x="666" y="50">Screen</text>
+    </g>
+    <g font-size="8.7" fill="#4f73a3" text-anchor="middle">
+      <text x="46" y="66">today's row</text><text x="148" y="66">Ed25519</text><text x="250" y="66">via the proxy</text><text x="352" y="66">Layer 1</text><text x="454" y="66">Layer 2</text><text x="556" y="66">Layer 3</text><text x="666" y="66">color + chart</text>
+    </g>
+    <g stroke="#1c4b89" stroke-width="1.5" marker-end="url(#c)"><line x1="88" y1="52" x2="104" y2="52"/><line x1="190" y1="52" x2="206" y2="52"/><line x1="292" y1="52" x2="308" y2="52"/><line x1="394" y1="52" x2="410" y2="52"/><line x1="496" y1="52" x2="512" y2="52"/><line x1="598" y1="52" x2="614" y2="52"/></g>
+    <text x="148" y="14" font-size="9" fill="#2f7d4f" font-weight="700" text-anchor="middle">on the sensor</text>
+    <text x="250" y="14" font-size="9" fill="#c8402a" font-weight="700" text-anchor="middle">on the network</text>
+    <text x="500" y="14" font-size="9" fill="#1c4b89" font-weight="700" text-anchor="middle">on the base station</text>
+    <text x="120" y="100" font-size="9.5" fill="#c8402a" font-weight="700" text-anchor="middle">▲ P1 changes the value here</text>
+    <text x="280" y="100" font-size="9.5" fill="#c8402a" font-weight="700" text-anchor="middle">▲ P2 here</text>
+    <text x="500" y="100" font-size="9.5" fill="#c8402a" font-weight="700" text-anchor="middle">▲ P3 rewrites what was saved after the gate</text>
+  </svg>
+
+  <table>
+    <tr><th style="width:4%">#</th><th style="width:17%">Step</th><th>What happens, in simple words</th></tr>
+    <tr><td>1</td><td><b>Ask the clock</b></td><td>The base station owns one <b>shared clock</b>. The sensor asks "what day is it?" so a sensor started late joins the present day and can still be compared with its neighbours.</td></tr>
+    <tr><td>2</td><td><b>Read</b></td><td>The sensor takes that day's row from its file: temperature, humidity, wind, rain, solar.</td></tr>
+    <tr><td>3</td><td><b>Pack</b></td><td>It builds a record: who I am, sequence number, date, hash of my previous record, the values.</td></tr>
+    <tr><td>4</td><td><b>Sign</b></td><td>It signs all of that with its private key. Any change to any byte breaks the signature. Cost: 118 bytes per record.</td></tr>
+    <tr><td>5</td><td><b>Travel</b></td><td>The record goes through the link proxy, then HTTPS, to the base station.</td></tr>
+    <tr><td>6</td><td><b>Gate</b></td><td>Is the station known? Is the signature right? Is the number higher than the last one? Does the hash link to the previous record? If not, the record is <b>rejected</b> or a <b>gap</b> is raised.</td></tr>
+    <tr><td>7</td><td><b>Save</b></td><td>The accepted record goes into the database and the hash-chained ledger. Rewriting it later breaks the chain.</td></tr>
+    <tr><td>8</td><td><b>Witnesses</b></td><td>The reading is compared with NASA POWER, Sentinel-2, what this station usually does, and its neighbours today.</td></tr>
+    <tr><td>9</td><td><b>Trust</b></td><td>The detectors become a probability of attack. Trust falls fast and recovers slowly. It decides the action: lower the weight, ask for a check, quarantine, alert.</td></tr>
+    <tr><td>10</td><td><b>Screen</b></td><td>The base station pushes the new state to all phones. The station's color and chart change without reloading the page.</td></tr>
+  </table>
+
+  <div class="box">
+    <b>What a quarantine really does.</b> A quarantined station keeps sending, and we keep recording it as evidence. But its values <b>stop being used</b> in the farm decision and as a witness for other stations. The decision uses an estimate from the trusted neighbours and NASA POWER until a technician checks the station.
+  </div>
+  <div class="box tint">
+    <b>Why this matters to a real user.</b> In a drought, a water association shares water by each sector's computed need. On real Kansas data (June–August 2024), +12 % on temperature raises the computed water need by <b>24 %</b>, and a covered rain gauge makes it about <b>3 times</b> larger. One lying station takes water from everyone else.
+  </div>
+</section>
+
+<!-- ============================================================ 5 COLORS -->
+<section class="page">
+  <h2>5 · Green, gray and the other colors</h2>
+  <p>A station has two separate questions: <b>"Is it alive?"</b> and <b>"Can we trust it?"</b> The heartbeat answers the first. The detectors answer the second.</p>
+
+  <svg viewBox="0 0 720 196" width="100%">
+    <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1c4b89"/></marker></defs>
+    <rect x="30" y="66" width="130" height="60" rx="30" fill="#8a97ab"/>
+    <text x="95" y="93" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">GRAY</text>
+    <text x="95" y="110" font-size="10" fill="#fff" text-anchor="middle">offline</text>
+    <rect x="560" y="66" width="130" height="60" rx="30" fill="#2f7d4f"/>
+    <text x="625" y="93" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">GREEN</text>
+    <text x="625" y="110" font-size="10" fill="#fff" text-anchor="middle">online</text>
+    <path d="M150,70 C260,18 460,18 570,70" stroke="#1c4b89" stroke-width="1.8" fill="none" marker-end="url(#d)"/>
+    <text x="360" y="56" font-size="11" font-weight="700" fill="#1c4b89" text-anchor="middle">first valid signed heartbeat</text>
+    <text x="360" y="71" font-size="10" fill="#4f73a3" text-anchor="middle">docker compose up -d sensor-clay</text>
+    <path d="M570,118 C470,152 250,152 150,118" stroke="#1c4b89" stroke-width="1.8" fill="none" marker-end="url(#d)"/>
+    <text x="360" y="104" font-size="11" font-weight="700" fill="#1c4b89" text-anchor="middle">signed "goodbye": gray at once</text>
+    <text x="360" y="119" font-size="10" fill="#4f73a3" text-anchor="middle">docker compose stop sensor-clay</text>
+    <text x="360" y="170" font-size="11" font-weight="700" fill="#1c4b89" text-anchor="middle">or 3 seconds of silence (crash, kill, network cut)</text>
+  </svg>
+
+  <div class="two">
+    <div class="box">
+      <b>How it works</b>
+      <ol style="margin-top:3pt">
+        <li>Every second, each sensor sends a small <b>signed heartbeat</b>.</li>
+        <li>The base station remembers when it last got a valid one.</li>
+        <li>When Docker stops a container, the sensor catches the stop signal and sends a signed <b>goodbye</b>.</li>
+        <li>If nothing arrives for <b>3 seconds</b>, the station turns gray anyway.</li>
+      </ol>
+    </div>
+    <div class="box">
+      <b>Why the heartbeat is signed</b>
+      <ul style="margin-top:3pt">
+        <li>Nobody can fake a heartbeat to keep a dead station green.</li>
+        <li>Nobody can replay an old one, because its number is too low.</li>
+        <li>Nobody can fake a "goodbye" to switch off a healthy station.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>What each color means</h3>
+  <table>
+    <tr><th style="width:17%">Color</th><th style="width:33%">Meaning</th><th>What the system does</th></tr>
+    <tr><td><span class="dot g"></span><b>Green</b></td><td>Alive and trusted</td><td>Its data is used normally</td></tr>
+    <tr><td><span class="dot o"></span><b>Orange</b></td><td>Alive but suspicious</td><td>Lower weight, request a check</td></tr>
+    <tr><td><span class="dot r"></span><b>Red</b></td><td>Alive but quarantined</td><td>Data recorded as evidence, not used. Alert sent</td></tr>
+    <tr><td><span class="dot y"></span><b>Gray</b></td><td>Offline</td><td>Shows "offline for 12 s". Neighbour check continues with the others</td></tr>
+    <tr><td><b style="color:var(--red)">Red link</b></td><td>The road is under attack</td><td>Packets rejected. The station itself keeps its color, because it is honest</td></tr>
+  </table>
+
+  <div class="box warn">
+    <b class="t">Three traps we must not fall into</b>
+    <ol style="margin-top:3pt">
+      <li><b>Restart must not clean a station.</b> Trust is stored on the base station. If a red station is stopped and started again, it comes back <b>red</b>. Otherwise an attacker just reboots to look innocent. While offline, it shows gray with a red outline.</li>
+      <li><b>Sequence numbers must survive a restart.</b> Our gate rejects any number that is not higher than the last. A container that restarts from 0 would be treated as a replay, so each sensor saves its number in its volume.</li>
+      <li><b>Heartbeats get their own chain.</b> Readings and heartbeats use two separate number and hash sequences. A rejected reading then cannot disturb the heartbeat, so an honest sensor under a man-in-the-middle <b>really stays green</b>.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============================================================ 6 ATTACKS -->
+<section class="page">
+  <h2>6 · The attacks</h2>
+  <p>On the attacker page we choose <b>a target</b>, <b>where we stand</b>, and <b>what we do</b>. The three positions are caught by different defenses, and that contrast is the lesson.</p>
+
+  <div class="box" style="border-color:var(--red)">
+    <div class="card-h card-r">Choice A · "I am in the middle" (P2)</div>
+    <p>We control the road, but we do <b>not</b> have the sensor's key.</p>
+    <table style="margin-bottom:2pt">
+      <tr><th style="width:24%">Action</th><th style="width:40%">What the proxy does</th><th>How it is caught, and what the jury sees</th></tr>
+      <tr><td><b>Change a value</b></td><td>Adds 12 % to a value inside the signed packet</td><td><b>Signature fails.</b> Rejected at once. Link turns red, station stays green</td></tr>
+      <tr><td><b>Resend old packets</b></td><td>Replays packets captured earlier</td><td><b>Sequence number too low.</b> Rejected at once. Link turns red</td></tr>
+      <tr><td><b>Block the packets</b></td><td>Drops all records from one sensor (clock requests still pass)</td><td>No heartbeat: station turns <b>gray while its container still runs</b>. When released, the <b>hash chain shows the missing records</b></td></tr>
+    </table>
+  </div>
+
+  <div class="box" style="border-color:var(--red)">
+    <div class="card-h card-r">Choice B · "I hacked the sensor" (P1): the hard case</div>
+    <p>We control the station itself, so <b>our lie gets a valid signature</b>. Layer 1 cannot help. Only the witnesses can.</p>
+    <table style="margin-bottom:2pt">
+      <tr><th style="width:24%">Action</th><th style="width:40%">What the sensor does</th><th>Caught in Phase 1 after, and at 1 day/second</th></tr>
+      <tr><td><b>Step 12 %</b></td><td>Moves one value by 12 % from now on</td><td>A median of <b>6 to 12 days</b>: about 6–12 s on stage</td></tr>
+      <tr><td><b>Drift to 15 %</b></td><td>Slowly grows the error over 30 days</td><td>About <b>one month</b>: about 30 s on stage</td></tr>
+      <tr><td><b>Replay 7 days</b></td><td>Sends last week's values again, with fresh numbers and signatures</td><td><b>Day 1</b> (100 % in Phase 1): about 1 s on stage</td></tr>
+    </table>
+    <p class="small" style="margin:3pt 0 0">These timings were measured in Phase 1 with NASA POWER only, on our three sites (Arizona, Florida, Kansas). They must be measured again on these five stations with the neighbour witness.</p>
+  </div>
+
+  <div class="box" style="border-color:var(--red)">
+    <div class="card-h card-r">Choice C · "I broke into the server" (P3)</div>
+    <p style="margin-bottom:0">The intruder rewrites an old saved reading in the database. Every saved row is chained to the one before, so the base station's <b>ledger check, run every few seconds</b>, finds the first broken record and shows exactly which one.</p>
+  </div>
+
+  <h3>Five rules that keep the demo honest</h3>
+  <ol>
+    <li><b>The detector is never told.</b> The attack command never reaches the scoring code. The true attack goes to a separate log, used only to compare afterwards.</li>
+    <li><b>The attack controls are private.</b> They live on private networks. The jury's public link has no way to reach them.</li>
+    <li><b>We use rehearsed presets.</b> Phase 1 missed 6 to 30 % of steps and drifts, depending on how the "12 %" is measured. Each button must be an attack we tested on this exact data.</li>
+    <li><b>We say the truth about limits.</b> Very small attacks (under about 0.7 of the usual spread) stay hidden. If asked, we say so.</li>
+    <li><b>Reset always works.</b> One button stops all attacks, moves the clock back and clears the trust scores, so we can run the demo again in seconds.</li>
+  </ol>
+</section>
+
+<!-- ============================================================ 7 BRAIN -->
+<section class="page">
+  <h2>7 · The brain of the base station: how a lie is caught</h2>
+  <p>Each station gets <b>its own pack of models</b>, learned only on its own past (2021–2023). A river-valley station and a hilltop station do not behave the same, so one model for all would be blind.</p>
+
+  <table>
+    <tr><th style="width:21%">Witness</th><th style="width:37%">The question it asks</th><th>Strength and weakness</th></tr>
+    <tr><td><b>NASA POWER</b></td><td>Does the station agree with the satellite-and-model weather product at this place?</td><td>The attacker cannot touch it. But it is coarse: four of our five stations share the same NASA cell</td></tr>
+    <tr><td><b>Sentinel-2</b></td><td>Does the state of the vegetation fit the reported weather?</td><td>Required by the challenge's final test. Slow: one image every few days, and clouds hide it</td></tr>
+    <tr><td><b>Own model</b></td><td>Does this station still behave like its own past?</td><td>Knows the station's habits. Cannot tell a new real event from a lie on its own</td></tr>
+    <tr><td><b>Neighbours</b></td><td>Does it agree today with the median of its trusted neighbours?</td><td>The sharpest witness. Weaker when stations are far apart or when rain is very local</td></tr>
+  </table>
+
+  <h3>The neighbour check, with an example</h3>
+  <p>Ashland Bottoms is hacked and reports 12 % more temperature. Its true value was 28.2 °C. <span class="small">(Illustrative numbers.)</span></p>
+  <svg viewBox="0 0 720 150" width="100%">
+    <line x1="60" y1="112" x2="680" y2="112" stroke="#1c4b89" stroke-width="1.5"/>
+    <g font-size="10" fill="#4f73a3" text-anchor="middle"><text x="60" y="128">27 °C</text><text x="215" y="128">28 °C</text><text x="370" y="128">29 °C</text><text x="525" y="128">30 °C</text><text x="680" y="128">32 °C</text></g>
+    <g stroke="#1c4b89"><line x1="60" y1="107" x2="60" y2="117"/><line x1="215" y1="107" x2="215" y2="117"/><line x1="370" y1="107" x2="370" y2="117"/><line x1="525" y1="107" x2="525" y2="117"/><line x1="680" y1="107" x2="680" y2="117"/></g>
+    <text x="602" y="116" font-size="12" fill="#fff" stroke="#fff" stroke-width="5" text-anchor="middle">//</text>
+    <text x="602" y="116" font-size="12" fill="#1c4b89" text-anchor="middle">//</text>
+    <g fill="#2f7d4f"><circle cx="199" cy="112" r="6"/><circle cx="230" cy="112" r="6"/><circle cx="277" cy="112" r="6"/><circle cx="308" cy="112" r="6"/></g>
+    <g font-size="9.5" fill="#2f7d4f" text-anchor="middle" font-weight="700">
+      <text x="178" y="92">Rock Springs 27.9</text><text x="236" y="74">Rocky Ford 28.1</text><text x="292" y="92">Manhattan 28.4</text><text x="340" y="74">Clay 28.6</text>
+    </g>
+    <line x1="254" y1="104" x2="254" y2="120" stroke="#1c4b89" stroke-width="2.5"/>
+    <text x="254" y="145" font-size="10" font-weight="700" fill="#1c4b89" text-anchor="middle">median 28.25</text>
+    <circle cx="648" cy="112" r="7" fill="#c8402a"/>
+    <text x="648" y="92" font-size="10" font-weight="700" fill="#c8402a" text-anchor="middle">Ashland 31.6</text>
+    <path d="M262,50 L640,50" stroke="#c8402a" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <path d="M254,50 L262,50 M254,50 L254,60 M648,50 L648,80" stroke="#c8402a" stroke-width="1.5"/>
+    <text x="450" y="42" font-size="11" font-weight="700" fill="#c8402a" text-anchor="middle">3.35 °C away from everyone else → suspicious</text>
+  </svg>
+
+  <div class="two">
+    <div class="box">
+      <b>Real weather or a lie?</b>
+      <p style="margin:3pt 0 0">A cold front moves <b>all</b> stations together, so the gap to the neighbours stays small: <b>no alarm</b>. An attack moves <b>one</b> station alone: <b>alarm</b>. This is how we keep false alarms low, which is the second tie-break.</p>
+    </div>
+    <div class="box">
+      <b>Safety rules of the neighbour check</b>
+      <ul style="margin:3pt 0 0 14pt">
+        <li><b>Median</b>, so one liar cannot pull the result.</li>
+        <li>Only <b>trusted, online</b> neighbours vote.</li>
+        <li>Under <b>2</b> trusted neighbours: fall back on NASA POWER and the station's own model.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>What we measured, and what we did not</h3>
+  <table>
+    <tr><th>Natural gap on clean 2024 data</th><th>Temperature</th><th>Humidity</th><th>Solar</th><th>Wind</th></tr>
+    <tr><td>Neighbours are this much sharper than NASA POWER</td><td><b>× 2.3</b></td><td><b>× 2.9</b></td><td><b>× 1.6</b></td><td><b>× 1.2</b></td></tr>
+    <tr><td>Size of a 12 % step, in "usual spreads" (POWER → neighbours)</td><td>1.7 → 3.8</td><td>1.05 → 2.9</td><td>1.95 → 2.7</td><td>0.55 → 0.70</td></tr>
+  </table>
+
+  <div class="box warn">
+    <b class="t">Be careful what we claim.</b> This proves that neighbours are a <b>sharper witness</b>. It does <b>not</b> yet prove a better detection score, which we must measure on the official attacks. Also, a <b>coordinated</b> attack on most of the group would fool the median, which is why NASA POWER and Sentinel-2 stay in.
+  </div>
+  <div class="box tint">
+    <b>New: the rain check.</b> Real-world tampering often targets the rain gauge, and our Phase 1 detector S does not watch rain. A simple rule closes this gap: <b>"my close neighbours got 5 mm or more, and I read dry."</b> On 122 such days in 2021–2024, honest Manhattan read dry <b>0 times</b>. Farther stations (Rock Springs, Clay) read dry on 7–8 % of those days, so the rule should use close neighbours only.
+  </div>
+</section>
+
+<!-- ============================================================ 8 DASHBOARDS -->
+<section class="page">
+  <h2>8 · The two dashboards</h2>
+  <p>There are two completely separate web pages. The <b>defender dashboard</b> is public and read only. The <b>attacker page</b> is private. On the datashow we show them <b>side by side</b>, so nobody has to look down at a phone to see the moment a station turns red.</p>
+
+  <div class="screen">
+    <div class="pane atk">
+      <div class="pane-t" style="color:var(--red)">ATTACKER (private page)</div>
+      <div style="margin-bottom:4pt"><b>1. Target</b><br><span class="btn">Manhattan</span><span class="btn">Rocky Ford</span><span class="btn on">Ashland Bottoms</span><span class="btn">Rock Springs</span><span class="btn">Clay</span></div>
+      <div style="margin-bottom:4pt"><b>2. Where am I?</b><br><span class="btn">In the middle (P2)</span><span class="btn on">Hack the sensor (P1)</span><span class="btn">In the server (P3)</span></div>
+      <div style="margin-bottom:4pt"><b>3. What do I do?</b><br><span class="btn on">Step +12 %</span><span class="btn">Drift to 15 %</span><span class="btn">Replay 7 days</span></div>
+      <div style="margin-bottom:4pt"><b>4. On which value?</b><br><span class="btn on">Temperature</span><span class="btn">Humidity</span><span class="btn">Solar</span></div>
+      <div style="margin-top:6pt"><span class="btn on" style="font-size:10pt;padding:2pt 14pt">LAUNCH</span> <span class="btn">Stop attack</span> <span class="btn">Reset demo</span></div>
+      <div class="small" style="margin-top:6pt">Running: P1 step +12 % on Ashland Bottoms, for 9 days</div>
+    </div>
+    <div class="pane">
+      <div class="pane-t" style="color:var(--ink)">DEFENDER (public dashboard) · Day 2024-06-14</div>
+      <div class="row"><span><span class="dot g"></span>Manhattan</span><span>trust 0.98 · online</span></div>
+      <div class="row"><span><span class="dot g"></span>Rocky Ford</span><span>trust 0.97 · online</span></div>
+      <div class="row"><span><span class="dot r"></span><b>Ashland Bottoms</b></span><span><b style="color:var(--red)">trust 0.11 · quarantined</b></span></div>
+      <div class="row"><span><span class="dot g"></span>Rock Springs</span><span>trust 0.95 · online</span></div>
+      <div class="row"><span><span class="dot y"></span>Clay</span><span>offline for 12 s</span></div>
+      <div style="margin-top:5pt;border:1px solid var(--red);border-radius:2pt;padding:3pt 5pt;background:#fdf3f1">
+        <b style="color:var(--red)">Alert:</b> Ashland Bottoms temperature is 3.35 °C from its neighbours. <b>Signature valid ✓</b> Data quarantined. Technician check requested.
+      </div>
+      <div class="small" style="margin-top:4pt">Records today: 4 accepted · 0 rejected · ledger intact ✓</div>
+    </div>
+  </div>
+  <p class="small" style="margin-top:3pt">A sketch of the idea, with example values. The final look is for us to design.</p>
+
+  <div class="two">
+    <div class="box">
+      <b>Defender dashboard (for everyone)</b>
+      <ul style="margin-top:3pt">
+        <li><b>Map</b> of the 5 stations with live colors and the links</li>
+        <li><b>Click a station:</b> its chart next to its neighbours and NASA POWER</li>
+        <li><b>Trust</b> curve for each station</li>
+        <li><b>Live event feed:</b> "signature failed", "replay rejected", "station offline"</li>
+        <li><b>Counters:</b> accepted, rejected, ledger state</li>
+        <li><b>Farm decision</b> with and without the defense</li>
+        <li>Works on a phone, with big readable text</li>
+      </ul>
+    </div>
+    <div class="box">
+      <b>Attacker page (only for us)</b>
+      <ul style="margin-top:3pt">
+        <li><b>Four choices,</b> then LAUNCH</li>
+        <li>Only rehearsed attacks can be chosen</li>
+        <li><b>Stop attack</b> and <b>Reset demo</b></li>
+        <li>Opened only through an SSH tunnel, plus a password</li>
+        <li>Never linked from the public dashboard or the QR code</li>
+      </ul>
+      <p style="margin:5pt 0 0"><b>Technology:</b> one small FastAPI server, plain HTML, and Server-Sent Events for live updates. A small chart library (uPlot or Chart.js) draws the curves.</p>
+    </div>
+  </div>
+
+  <h3>How the green dot appears on a phone</h3>
+  <pre>Sensor container starts → signed heartbeat → proxy → base station checks the signature
+→ "Clay is online" → the live server pushes one small message → every open phone turns Clay green</pre>
+  <p>The phone never asks again and again. It keeps one open connection and the server pushes changes to it, so the color changes in well under a second on a normal connection. If a phone's connection drops, the page reconnects by itself and shows the current state.</p>
+</section>
+
+<!-- ============================================================ 9 STAGE -->
+<section class="page">
+  <h2>9 · The demo on stage, second by second</h2>
+  <p>A <b>2-minute</b> version, in case the demo is inside the 7-minute pitch. If we get separate time, we add the drift and the server intruder.</p>
+
+  <table>
+    <tr><th style="width:8%">Time</th><th style="width:32%">We do</th><th style="width:27%">The jury sees</th><th>We say</th></tr>
+    <tr><td><b>0:00</b></td><td>QR code on screen. Terminal opens<br><code>docker compose up -d sensor-manhattan</code></td><td>All stations gray, then Manhattan turns <span class="dot g"></span>green on their phone</td><td class="say">"Each container is one real weather station in Kansas."</td></tr>
+    <tr><td><b>0:15</b></td><td><code>docker compose up -d sensor-rocky-ford sensor-ashland sensor-rock-springs sensor-clay</code></td><td>The other four turn green</td><td class="say">"Five stations, each with its own key and its own model."</td></tr>
+    <tr><td><b>0:25</b></td><td><code>docker compose stop sensor-clay</code><br>then start it again</td><td>Clay turns <span class="dot y"></span>gray, then green again</td><td class="say">"We always know who is alive, and nobody can fake it."</td></tr>
+    <tr><td><b>0:40</b></td><td>Open the attacker page, split the screen</td><td>Attacker left, defender right</td><td class="say">"Now I am the attacker. First, I stand in the middle of the network."</td></tr>
+    <tr><td><b>0:50</b></td><td><b>P2</b> on Rocky Ford: change temperature +12 %. LAUNCH</td><td>Rocky Ford's <b>link</b> turns <span class="dot r"></span>red. "Signature failed". The station stays green</td><td class="say">"I changed one number. The signature broke, so it never entered the system."</td></tr>
+    <tr><td><b>1:05</b></td><td>Stop attack. <b>P1</b> on Ashland Bottoms: step +12 %. LAUNCH</td><td><b>"Signature valid ✓"</b>. Nothing happens for a few seconds</td><td class="say">"Now I hacked the sensor. It signs my lie. Layer 1 sees nothing wrong."</td></tr>
+    <tr><td><b>1:20</b></td><td>Wait. Point at the chart</td><td>Ashland drifts away from its neighbours, goes <span class="dot o"></span>orange, then <span class="dot r"></span>red</td><td class="say">"It disagrees with its four neighbours and with NASA."</td></tr>
+    <tr><td><b>1:40</b></td><td>Open Ashland's alert</td><td>"Signature valid ✓, data quarantined", farm decision protected</td><td class="say">"The signature is perfect, but the data is lying, and we still caught it."</td></tr>
+    <tr><td><b>2:00</b></td><td>Stop attack</td><td>The other stations were never affected</td><td class="say">"Only the attacked station turned red."</td></tr>
+  </table>
+
+  <div class="two">
+    <div class="box">
+      <b>Before going on stage</b>
+      <ul style="margin-top:3pt">
+        <li>Images already built and on the machine</li>
+        <li>Base station running, all sensors stopped</li>
+        <li>QR code tested from a phone on mobile data</li>
+        <li>Terminal in big font, commands ready</li>
+        <li>SSH tunnel open, attacker page logged in</li>
+        <li>Phone hotspot ready, video backup on the desktop</li>
+        <li>Reset pressed, clean state confirmed</li>
+      </ul>
+    </div>
+    <div class="box">
+      <b>If something breaks</b>
+      <ul style="margin-top:3pt">
+        <li><b>Venue Wi-Fi fails:</b> switch the laptop to the phone hotspot. The containers keep running on Vultr.</li>
+        <li><b>Jury's phones cannot load it:</b> the datashow still shows everything.</li>
+        <li><b>Vultr is down:</b> run everything on the laptop with our own router.</li>
+        <li><b>Nothing works:</b> play the recorded video and keep talking.</li>
+        <li><b>Attack not detected:</b> say so openly, explain the limit, press Reset and run the next preset.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="box tint">
+    <b>A strong answer for the 3 minutes of questions.</b> <span class="say">"Why trust your demo?"</span> Because the detector never receives the attack command. The true attacks are in a separate log, and we can compare them with the detections in front of you.
+  </div>
+</section>
+
+<!-- ============================================================ 10 DEPLOY/BUILD -->
+<section class="page">
+  <h2>10 · Where it runs, and what already exists</h2>
+
+  <table>
+    <tr><th style="width:21%">Mode</th><th style="width:27%">Sensors, proxy, attacker</th><th style="width:25%">Base station</th><th>Use it for</th></tr>
+    <tr><td><b>1. Development</b></td><td>Docker on our PC</td><td>Docker on the same PC</td><td>Every day. Free, needs no internet</td></tr>
+    <tr><td><b>2. Demo day (main)</b></td><td>Small Vultr VM 1, controlled by SSH on the projector</td><td>Vultr VM 2 (public, HTTPS)</td><td>The real demo. It survives a venue Wi-Fi failure</td></tr>
+    <tr><td><b>3. Backup</b></td><td>Docker on the laptop</td><td>Same laptop</td><td>Own router, phones join its Wi-Fi. Then the recorded video</td></tr>
+  </table>
+  <p class="small">The same Compose files work in all three. Only a <code>.env</code> file changes (<code>BASE_URL</code>, <code>DAYS_PER_SECOND</code>, passwords). On Windows 11 Home, Docker Desktop needs WSL 2.</p>
+
+  <h3>What exists and what we must build</h3>
+  <table>
+    <tr><th style="width:12%">State</th><th>Part</th></tr>
+    <tr><td><span class="tag ex">EXISTS</span></td><td>Ed25519 keys and certificates · record format (already has reading, status and heartbeat types) · the verifier · hash-chained ledger logic · step, drift and replay formulas · detectors S and M · fusion · trust · 4 responses · water balance · data for the 5 stations</td></tr>
+    <tr><td><span class="tag ad">ADAPT</span></td><td>Ledger and verifier state: today in memory, must be <b>saved in SQLite</b> · detectors and trust: today run on a whole file, must run <b>one reading at a time</b> · attack formulas: same idea, applied live per row · one trained model pack <b>per station</b></td></tr>
+    <tr><td><span class="tag nw">NEW</span></td><td>Sensor program · link proxy · attacker controller and page · intruder · base station server · presence tracking · shared clock · public dashboard · neighbour witness · rain check · Sentinel-2 indicators · Docker Compose · Vultr setup</td></tr>
+  </table>
+
+  <div class="box warn">
+    <b class="t">Three code details to respect when connecting Layer 1</b>
+    <ul style="margin-top:3pt">
+      <li><b>Time:</b> the verifier compares a record's date with its arrival time. Our data says 2024, so readings must be checked against the <b>shared simulated clock</b>, or all of them are flagged as late.</li>
+      <li><b>Certificates:</b> their validity window must cover both 2024 (readings) and the event date (heartbeats).</li>
+      <li><b>One forged packet gives two events:</b> "forged", then a "gap" on the next record. The dashboard should show them as <b>one incident</b>.</li>
+    </ul>
+  </div>
+
+  <h3>The project folder we will add</h3>
+  <pre>live/
+  sensor/      read, sign, heartbeat, goodbye, P1 attack switch
+  proxy/       forward packets, P2 attacks (change, replay, block)
+  base/        gate, presence, clock, witnesses, trust, live server
+  attacker/    private page and controller, truth log
+  intruder/    P3 demo only
+  dashboard/   public page for phones
+  compose.yaml   compose.vultr.yaml   .env.example   (real .env and keys are never committed)</pre>
+</section>
+
+<!-- ============================================================ 11 TEAM -->
+<section class="page">
+  <h2>11 · Who builds what, and the order of work</h2>
+  <h3 style="margin-top:0">Who builds what (proposal, same roles as the Phase 2 plan)</h3>
+  <table>
+    <tr><th style="width:30%">Role</th><th>Parts in this design</th></tr>
+    <tr><td><b>Member 1</b> · Data, Sentinel-2, integration<br><span class="small">Name: ______________</span></td><td>5 station files, Sentinel-2 indicators, Docker Compose, README</td></tr>
+    <tr><td><b>Member 2</b> · Processing, response, product<br><span class="small">Name: ______________</span></td><td>Public dashboard, map, charts, attacker page design, farm decision view</td></tr>
+    <tr><td><b>Member 3</b> · Trust, attacks, network<br><span class="small">Name: ______________</span></td><td>Sensor program, heartbeat, proxy, gate, ledger in SQLite, attacker controller, intruder, Vultr and security</td></tr>
+    <tr><td><b>Member 4</b> · Detection and evaluation<br><span class="small">Name: ______________</span></td><td>Live scorer, one model per station, neighbour witness, rain check, measuring detection on these stations</td></tr>
+  </table>
+
+  <div class="two">
+    <div class="box">
+      <b>Order of work</b>
+      <ol style="margin-top:3pt">
+        <li><b>By 27 Nov:</b> start a container → green, stop → gray, on one PC. This is our first milestone.</li>
+        <li><b>By 4 Dec:</b> live detection, neighbours, P1, P2 and P3 buttons, full dashboard.</li>
+        <li><b>By 9 Dec:</b> Vultr, blind rehearsals, video backup, pitch.</li>
+        <li><b>10 Dec:</b> submit.</li>
+      </ol>
+    </div>
+    <div class="box">
+      <b>Decisions we still need from the team</b>
+      <ol style="margin-top:3pt">
+        <li>Is the demo <b>inside</b> the 7-minute pitch, or separate?</li>
+        <li>Who is <b>Member 1, 2 and 4</b>?</li>
+        <li>Who presents, and who controls the laptop?</li>
+        <li>Who pays for and owns the <b>Vultr</b> account?</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="box tint">
+    <b>First milestone, in one sentence.</b> Anyone on the team can type <code>docker compose up -d sensor-clay</code> and see Clay turn green in a browser, then type <code>docker compose stop sensor-clay</code> and see it turn gray. Everything else is built on top of this.
+  </div>
+
+  <h3>Words to know</h3>
+  <table>
+    <tr><th style="width:24%">Word</th><th>Simple meaning</th></tr>
+    <tr><td><b>Container</b></td><td>A small isolated program with everything it needs. Lighter and faster than a virtual machine.</td></tr>
+    <tr><td><b>Docker Compose</b></td><td>One file that describes all our containers, so one command can start them.</td></tr>
+    <tr><td><b>Signature (Ed25519)</b></td><td>A stamp only the sensor's private key can make. If one byte changes, the stamp fails.</td></tr>
+    <tr><td><b>Sequence number</b></td><td>A counter on each record. An old record has a low number, so a replay is rejected.</td></tr>
+    <tr><td><b>Hash chain / ledger</b></td><td>Each record contains a fingerprint of the one before. Changing an old record breaks the chain.</td></tr>
+    <tr><td><b>Heartbeat</b></td><td>A small signed "I'm alive" message sent every second.</td></tr>
+    <tr><td><b>Proxy</b></td><td>A program that passes traffic along, and can read or change it.</td></tr>
+    <tr><td><b>Witness</b></td><td>An independent source we compare the station with: NASA POWER, Sentinel-2, its past, its neighbours.</td></tr>
+    <tr><td><b>Median</b></td><td>The middle value of a list. One crazy value cannot move it much.</td></tr>
+    <tr><td><b>Trust score</b></td><td>A number from 0 to 1 for each station. It falls fast when suspicious and recovers slowly.</td></tr>
+    <tr><td><b>Server-Sent Events</b></td><td>A way for the server to push live updates to a web page.</td></tr>
+    <tr><td><b>SSH tunnel</b></td><td>A private encrypted path from our laptop to a server's hidden page.</td></tr>
+  </table>
+</section>
+
+</body>
+</html>

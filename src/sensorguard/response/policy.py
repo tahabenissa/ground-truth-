@@ -111,6 +111,27 @@ def apply(station: pd.DataFrame, reference_cal: pd.DataFrame, w: pd.Series,
     return used.where(ref.notna(), station)
 
 
+def copied_since(replay_flag: pd.Series, block_days: int) -> pd.Series:
+    """For each day, the first day on which it became known to be a copy (NaT if never).
+
+    A replay alarm on day c means the block of ``block_days`` days ending on c copies earlier values of the
+    station.  The days of the block were already used when they arrived; from day c on, they are known to be false.
+    """
+    flags = replay_flag.fillna(False).astype(bool)
+    out = pd.Series(pd.NaT, index=flags.index, dtype="datetime64[ns]")
+    for confirmed in flags.index[flags.to_numpy()]:
+        block = out.loc[confirmed - pd.Timedelta(days=block_days - 1) : confirmed]
+        out.loc[block.index] = block.fillna(confirmed)      # keep the earliest confirmation
+    return out
+
+
+def replay_estimate(used: pd.DataFrame, reference_cal: pd.DataFrame) -> pd.DataFrame:
+    """The best estimate of a copied day: the calibrated reference for every variable, rain included, because
+    the whole record was copied.  Where the reference is missing, the received value stays."""
+    ref = reference_cal.reindex(index=used.index, columns=used.columns)
+    return ref.where(ref.notna(), used)
+
+
 def actions(trust: pd.Series, band: pd.Series, contributions: pd.DataFrame | None = None,
             episodes: list[dict] | None = None, verification_every_days: int = 14,
             replay_flags: pd.Series | None = None) -> pd.DataFrame:
