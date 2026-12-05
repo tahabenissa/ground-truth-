@@ -55,7 +55,7 @@ Windows (PowerShell):
 ```powershell
 git clone https://github.com/tahabenissa/ground-truth-.git sensorguard
 cd sensorguard
-python -m venv .venv
+python -m venv .venv          # if several Pythons are installed: py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m pip install -e .
 ```
@@ -72,7 +72,7 @@ python3 -m venv .venv
 
 The rest of this guide writes `python` for the virtual environment's Python: `.venv\Scripts\python` on Windows, `.venv/bin/python` on macOS and Linux. Run every command **from the repository folder**.
 
-### Step 2. Create the keys, the data split and the models (once, about 1 minute)
+### Step 2. Create the keys, the data split and the models (once, about 2 minutes)
 
 ```bash
 python -m sensorguard.live.enrol            # one private key per sensor + the attacker-page password
@@ -98,7 +98,7 @@ Then open:
 | **Attacker page** | <http://localhost:8092> | Launch attacks, pause the days, reset the demo |
 | **Stage screen** | <http://localhost:8092/stage> | One big screen for presenting: attack buttons beside the result |
 
-The attacker page asks for a login. The user name is `attacker`. The password was created in step 2. Show it with:
+The attacker page asks for a login in a browser pop-up. The user name is `attacker`. The password was created in step 2. Show it with:
 
 ```bash
 python -c "print(open('live/keys/control/attacker.password').read())"
