@@ -20,6 +20,7 @@ It runs on any station series plus its coordinates (the jury's hidden site inclu
 
 ## Contents
 
+- [**Quick start: run the live attack simulation**](#quick-start-run-the-live-attack-simulation)
 1. [How it works](#1-how-it-works)
 2. [Results](#2-results)
 3. [The control room (GUI)](#3-the-control-room-gui)
@@ -28,6 +29,126 @@ It runs on any station series plus its coordinates (the jury's hidden site inclu
 6. [Repository layout](#6-repository-layout)
 7. [Documentation](#7-documentation)
 8. [Limits](#8-limits)
+
+---
+
+## Quick start: run the live attack simulation
+
+The simulation is a small network in Docker: **five signed weather sensors** (real Kansas Mesonet stations around Manhattan, Kansas), a **network link**, the **base station** that verifies and scores every reading, and a private **attacker page**. A shared clock replays 15 June to 31 December 2024, one day per second. You attack a sensor from the attacker page and watch the defence react live on the dashboard map.
+
+Everything it needs is in this repository, including the cached station data (`data/raw/neighbours/`). Nothing is downloaded from the internet while it runs.
+
+### What you need
+
+| Tool | Version | Check with |
+|---|---|---|
+| [Git](https://git-scm.com/) | any | `git --version` |
+| [Python](https://www.python.org/downloads/) | 3.12 | `python --version` |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS) or Docker Engine + Compose v2 (Linux) | Compose v2 | `docker compose version` |
+
+About 3 GB of free disk for the images. **Start Docker Desktop before step 3.** No GPU is needed.
+
+### Step 1. Get the code and install Python packages (once)
+
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/tahabenissa/ground-truth-.git sensorguard
+cd sensorguard
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install -e .
+```
+
+macOS / Linux:
+
+```bash
+git clone https://github.com/tahabenissa/ground-truth-.git sensorguard
+cd sensorguard
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -e .
+```
+
+The rest of this guide writes `python` for the virtual environment's Python: `.venv\Scripts\python` on Windows, `.venv/bin/python` on macOS and Linux. Run every command **from the repository folder**.
+
+### Step 2. Create the keys, the data split and the models (once, about 1 minute)
+
+```bash
+python -m sensorguard.live.enrol            # one private key per sensor + the attacker-page password
+python scripts/prepare_live_data.py         # gives each sensor only its own demo days
+python scripts/build_live_models.py         # fits one model per station on 2021-2023
+```
+
+These three write into `live/keys/`, `live/data/` and `live/models/`. Git ignores all three folders: **every computer makes its own keys**, and nothing secret is ever committed.
+
+### Step 3. Build and start the network (build once, 3 to 10 minutes)
+
+```bash
+docker compose --profile sensors build      # builds the images
+docker compose up -d                        # base station, link, attacker page and server intruder
+docker compose --profile sensors up -d      # the five sensors
+```
+
+Then open:
+
+| Page | Address | What it is |
+|---|---|---|
+| **Dashboard** | <http://localhost:8090> | The field map: stations, trust, incidents, why each decision was taken |
+| **Attacker page** | <http://localhost:8092> | Launch attacks, pause the days, reset the demo |
+| **Stage screen** | <http://localhost:8092/stage> | One big screen for presenting: attack buttons beside the result |
+
+The attacker page asks for a login. The user name is `attacker`. The password was created in step 2. Show it with:
+
+```bash
+python -c "print(open('live/keys/control/attacker.password').read())"
+```
+
+Within a few seconds the five stations turn **green** on the map and the simulated day starts moving.
+
+### Step 4. Play an attack
+
+On the attacker page, pick a sensor (Clay or Manhattan show the clearest results), then one attack:
+
+| Attack | Who the attacker is | What SensorGuard does |
+|---|---|---|
+| Change a value on the link | Man in the middle (P2) | The signature fails: the packet is **rejected** at once and the link turns magenta |
+| Resend old packets | Man in the middle (P2) | The sequence number is too old: **rejected** |
+| Block the packets | Man in the middle (P2) | The station goes silent, then **gray** |
+| Hack the sensor: step +12 % | The sensor itself (P1), signs false values | The detectors see the gap with NASA POWER: caught on day 1 or 2, then **suspicious** and **quarantined** |
+| Hack the sensor: slow drift to 15 % | P1 | Caught after 11 to 18 days, as the drift grows |
+| Hack the sensor: replay a week | P1 | The copied days are matched within 1 to 4 days: **quarantined** |
+| Break into the server | Intruder in the database (P3) | The hash-chained ledger shows the change: **LEDGER BROKEN** |
+
+On the dashboard, click any station to open its inspector: trust gauge, every check and **why** the data is used, down-weighted or blocked, and the irrigation advice built only from trusted data. **Stop attack** ends the attack, and trust then recovers slowly.
+
+### Everyday commands
+
+| To | Run |
+|---|---|
+| Start a new run from 15 June | **Reset demo** on the attacker page (takes about 8 s) |
+| Freeze the days while you talk | **Pause days** on the attacker page (press again to resume) |
+| Take one sensor offline / back | `docker compose stop sensor-clay` / `docker compose start sensor-clay` (or the switch on the attacker page) |
+| Stop everything, keep the run | `docker compose --profile sensors down` |
+| Stop everything and delete the run | `docker compose --profile sensors down -v` |
+| See what a container is doing | `docker compose logs -f base` |
+
+### If something goes wrong
+
+| What you see | Why, and what to do |
+|---|---|
+| Dashboard says **Simulation finished** and nothing moves | The run reached 31 December 2024. Press **Reset demo** on the attacker page. |
+| Dashboard says **Waiting for sensors** | The clock only moves while a sensor is online. Run `docker compose --profile sensors up -d`. |
+| `port is already allocated` | Port 8090 or 8092 is in use. Create a file `.env` in the repository folder with `DASHBOARD_PORT=8190` and `ATTACKER_PORT=8192`, then use those ports. |
+| `bind source path does not exist` or `secret file ... not found` | Step 2 was skipped or run from another folder. Run its three commands from the repository folder. |
+| `... already holds keys; use --force` | Keys exist already, which is fine. `--force` would make new ones, and then the images keep working but old run data no longer matches: also run `docker compose --profile sensors down -v`. |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop and wait until it says it is running. |
+| You changed the code and see no difference | The code is copied into the images. Rebuild: `docker compose --profile sensors build`, then `docker compose --profile sensors up -d`. |
+| You want to show it on phones in the room | Add `DASHBOARD_BIND=0.0.0.0` to `.env`, restart with `docker compose up -d base`, and open `http://<this computer's IP>:8090`. The attacker page always stays local. |
+
+Optional checks, each in its own Compose project so they never touch your running demo: `python scripts/check_gate1.py` (sensors green and gray), `python scripts/check_gate3.py` (three full scripted attack demos).
+
+**Data.** Station data from the [Kansas Mesonet](https://mesonet.k-state.edu/), Kansas State University (daily data 2021-2024 for 14 stations, cached once; see their [data usage policy](https://mesonet.k-state.edu/about/usage)). Witness data from [NASA POWER](https://power.larc.nasa.gov/) (NASA Langley Research Center).
 
 ---
 
