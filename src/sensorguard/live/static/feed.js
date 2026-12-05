@@ -63,6 +63,7 @@ SG.Feed = (() => {
   function add(event) {
     merge(event);
     draw();
+    SG.flash(list.firstElementChild, "enter");
     if (SG.follow && event.station) SG.select(event.station);
   }
 

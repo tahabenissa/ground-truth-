@@ -49,7 +49,7 @@
     {
       "check": "Scoring keeps up with the clock at twice the demo speed",
       "passed": true,
-      "detail": "median 9 ms, 99 % under 29 ms per station-day, longest queue 2"
+      "detail": "median 6 ms, 99 % under 17 ms per station-day, longest queue 2"
     },
     {
       "check": "A base-station restart keeps every trust and band",
@@ -123,7 +123,7 @@
     "clay": 0
   },
   "score_ms": {
-    "median": 8.555409000109648,
-    "p99": 28.628700998524437
+    "median": 6.426868999994895,
+    "p99": 16.695869000017183
   }
 }

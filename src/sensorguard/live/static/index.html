@@ -3,166 +3,270 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SensorGuard Live</title>
+  <title>SensorGuard Field Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
-    <div>
-      <p class="eyebrow">TSYP14 · Track 2</p>
-      <h1>SensorGuard live network</h1>
-    </div>
-    <p id="connection" class="connection" role="status">Connecting…</p>
-  </header>
-
-  <section class="summary" aria-label="Network summary">
-    <div><strong id="online-count">0</strong><span>of 5 online</span></div>
-    <div><strong id="sim-day">–</strong><span id="clock-state">simulated day</span></div>
-    <div><strong id="accepted-count">0</strong><span>records accepted</span></div>
-    <div><strong id="rejected-count">0</strong><span>records rejected</span></div>
-  </section>
-
-  <p id="ledger" class="ledger" role="status">Ledger: checking…</p>
-
-  <main>
-    <section class="card map-card" aria-labelledby="map-title">
-      <h2 id="map-title">Stations around Manhattan, Kansas</h2>
-      <svg id="map" viewBox="0 0 560 500" role="img" aria-label="Map of the five weather stations"></svg>
-    </section>
-    <section class="card" aria-labelledby="list-title">
-      <h2 id="list-title">Station status</h2>
-      <ul id="stations"></ul>
-    </section>
-  </main>
-
-  <section class="card wide" aria-labelledby="traffic-title">
-    <div class="section-head">
-      <div>
-        <h2 id="traffic-title">Live traffic</h2>
-        <p class="hint">Every packet the base station receives, and what it decided.</p>
-      </div>
-      <p class="rate"><strong id="rate-packets">0</strong> packets/s · <strong id="rate-bytes">0 B</strong>/s</p>
-    </div>
-    <div class="traffic-grid">
-      <div>
-        <div class="flow-wrap"><svg id="flow" viewBox="0 0 760 340" role="img" aria-label="Packets moving from the five sensors through the network link to the verifier and the base station"></svg></div>
-        <ul class="legend" aria-label="Packet types">
-          <li><i class="key key-heartbeat"></i>Heartbeat</li>
-          <li><i class="key key-reading"></i>Reading</li>
-          <li><i class="key key-rejected"></i>Rejected</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Packets per second, last 60 seconds</h3>
-        <div class="chart"><svg id="packets-chart" tabindex="0" role="img" aria-label="Packets accepted and rejected per second"></svg></div>
-        <ul class="legend" aria-label="Chart legend">
-          <li><i class="key key-accepted"></i>Accepted</li>
-          <li><i class="key key-rejected-bar"></i>Rejected</li>
-        </ul>
-        <h3>Latest packets</h3>
-        <div class="table-scroll">
-          <table class="packets">
-            <thead><tr><th scope="col">Station</th><th scope="col">Type</th><th scope="col">Seq</th><th scope="col">Verdict</th></tr></thead>
-            <tbody id="packet-rows"></tbody>
-          </table>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 2.5 4.5 7v8.2c0 7.1 4.9 12.6 11.5 14.3 6.6-1.7 11.5-7.2 11.5-14.3V7L16 2.5Z" />
+          <path class="tick-mark" d="m10.5 16.2 3.8 3.8 7.4-7.6" />
+        </svg>
+        <div>
+          <p class="brand-name">SensorGuard</p>
+          <p class="brand-sub">Base station field map · Manhattan, Kansas</p>
         </div>
       </div>
+      <nav class="jump" aria-label="Sections">
+        <a href="#command">Map</a>
+        <a href="#detector-title">Checks</a>
+        <a href="#traffic-title">Traffic</a>
+        <a href="#farm-title">Advisory</a>
+        <a href="#curves-title">Curves</a>
+      </nav>
+      <p id="connection" class="connection" role="status">Connecting…</p>
+    </div>
+  </header>
+
+  <!-- ============================================================ the field map: first screen -->
+  <section id="command" class="command" aria-label="Field map">
+    <svg class="terrain" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g class="contours">
+        <path d="M120 640c80-90 230-110 330-60s120 170 20 210-260 30-330-30-100-60-20-120Z" />
+        <path d="M160 650c60-60 180-80 260-40s90 120 10 150-200 20-250-20-80-50-20-90Z" />
+        <path d="M200 660c40-40 120-50 180-25s60 80 0 100-140 10-170-15-50-30-10-60Z" />
+        <path d="M820 80c120-40 280 0 330 90s-40 190-170 200-250-40-270-120 0-140 110-170Z" />
+        <path d="M850 120c90-30 210 0 250 70s-30 140-130 150-190-30-200-90 0-110 80-130Z" />
+        <path d="M890 160c60-20 140 0 165 45s-20 95-85 100-125-20-130-60 0-70 50-85Z" />
+        <path d="M940 200c30-10 70 0 82 22s-10 46-42 50-62-10-65-30 0-34 25-42Z" />
+        <path d="M480 60c100-30 200 10 210 70s-90 100-190 90-150-50-130-100 50-50 110-60Z" />
+        <path d="M520 90c60-20 130 5 135 45s-60 65-125 60-95-30-85-65 30-35 75-40Z" />
+        <path d="M940 560c90-20 190 30 190 100s-110 110-210 90-150-70-120-130 70-50 140-60Z" />
+        <path d="M970 600c60-12 120 18 120 60s-70 70-130 58-95-40-78-80 45-32 88-38Z" />
+      </g>
+    </svg>
+
+    <div class="pane left-pane">
+      <div class="float title-card">
+        <h1>SensorGuard field map</h1>
+        <p class="hint">Kansas Mesonet stations around Manhattan</p>
+        <div class="kpis" aria-label="Network summary">
+          <div class="kpi">
+            <strong id="online-count">0</strong>
+            <span class="kpi-label">online of 5</span>
+          </div>
+          <div class="kpi">
+            <strong id="accepted-count">0</strong>
+            <span class="kpi-label">readings accepted</span>
+          </div>
+          <div class="kpi kpi-alert">
+            <strong id="rejected-count">0</strong>
+            <span class="kpi-label">packets rejected</span>
+          </div>
+          <div class="kpi">
+            <strong id="sim-day">–</strong>
+            <span id="clock-state" class="kpi-label">simulated day</span>
+          </div>
+        </div>
+        <div class="progress" aria-hidden="true"><i id="run-progress"></i></div>
+      </div>
+
+      <p id="ledger" class="ledger float" role="status">Ledger: checking…</p>
+
+      <div id="run-banner" class="run-banner float" role="status" hidden>
+        <span class="run-icon" aria-hidden="true"></span>
+        <div><b id="run-title"></b><span id="run-text"></span></div>
+      </div>
+
+      <div class="float list-card">
+        <h2 id="list-title">Stations</h2>
+        <ul id="stations" aria-labelledby="list-title"></ul>
+      </div>
+    </div>
+
+    <div class="map-area">
+      <svg id="map" viewBox="0 0 560 500" role="img" aria-label="Map of the five weather stations and the rivers around Manhattan"></svg>
+      <ul class="float map-legend" aria-label="Station colors">
+        <li><i class="key dot-online"></i>Trusted</li>
+        <li><i class="key dot-suspicious"></i>Suspicious</li>
+        <li><i class="key dot-quarantined"></i>Quarantined</li>
+        <li><i class="key dot-offline"></i>Offline</li>
+        <li><i class="key line key-link"></i>Signed link to the base</li>
+      </ul>
+    </div>
+
+    <aside class="pane right-pane float inspector" aria-labelledby="inspector-title">
+      <div class="insp-head">
+        <div>
+          <h2 id="inspector-title"><span id="det-name">–</span></h2>
+          <p id="insp-sub" class="hint">Select a station on the map</p>
+        </div>
+        <span id="insp-badge" class="insp-badge">–</span>
+      </div>
+      <div class="head-tools">
+        <span id="det-live" class="scan-chip idle">Idle</span>
+        <label class="follow"><input type="checkbox" id="follow" checked> Follow alerts</label>
+      </div>
+      <p id="det-story" class="story" role="status">Waiting for the first reading.</p>
+      <div class="why" id="why">
+        <div class="gauge-wrap">
+          <svg class="gauge" viewBox="0 0 120 72" aria-hidden="true">
+            <path class="gauge-track" d="M10 64 A50 50 0 0 1 110 64" pathLength="100" />
+            <path class="gauge-fill" id="gauge-fill" d="M10 64 A50 50 0 0 1 110 64" pathLength="100" />
+            <line class="gauge-mark warn" id="gauge-warn" x1="0" y1="0" x2="0" y2="0" />
+            <line class="gauge-mark bad" id="gauge-bad" x1="0" y1="0" x2="0" y2="0" />
+          </svg>
+          <strong id="gauge-value">–</strong>
+          <span>Trust</span>
+        </div>
+        <div class="why-body">
+          <p class="why-title">Why this decision <b id="why-verdict" class="why-verdict">–</b></p>
+          <ol id="why-list" class="why-list"><li class="muted">Waiting for the first scored day.</li></ol>
+        </div>
+      </div>
+      <div class="advice">
+        <div class="verdict" id="farm-advice">
+          <span>Irrigation advisory</span>
+          <strong>–</strong>
+          <small>–</small>
+        </div>
+        <p id="farm-story" class="advice-note" role="status">Waiting for the first decision.</p>
+      </div>
+    </aside>
+
+    <div class="float strip" aria-labelledby="feed-title">
+      <div class="strip-head">
+        <h2 id="feed-title">Incident timeline</h2>
+        <p class="hint">Newest first · select one to inspect its station</p>
+      </div>
+      <ol id="feed" class="feed"></ol>
+      <p id="feed-empty" class="empty">No incidents recorded.</p>
     </div>
   </section>
 
-  <div class="insight-grid">
+  <!-- ============================================================ details below the map -->
+  <div class="page">
     <section class="card" aria-labelledby="detector-title">
-      <div class="section-head">
-        <h2 id="detector-title">Inside the detector: <span id="det-name">–</span></h2>
-        <label class="follow"><input type="checkbox" id="follow" checked> Jump to alerts</label>
+      <div class="card-head">
+        <div>
+          <h2 id="detector-title">Detection steps</h2>
+          <p class="hint">Every check of the selected station's latest reading, from the packet to the decision</p>
+        </div>
       </div>
-      <p id="det-story" class="story" role="status">Waiting for the first reading.</p>
       <div class="chain">
         <div class="stage">
-          <h3>1. Is the packet real?</h3>
-          <div class="node" data-node="signature"><b>Signature</b><span>Signed by this sensor's key</span><em>–</em></div>
-          <div class="node" data-node="sequence"><b>Sequence</b><span>Not an old packet sent again</span><em>–</em></div>
+          <h3><span class="step">1</span>Integrity<small>Is the packet authentic?</small></h3>
+          <div class="node" data-node="signature"><b>Signature</b><span>Ed25519, this sensor's key</span><em>–</em></div>
+          <div class="node" data-node="sequence"><b>Sequence</b><span>No packet sent twice</span><em>–</em></div>
           <div class="node" data-node="chain"><b>Hash chain</b><span>No record missing</span><em>–</em></div>
         </div>
         <div class="stage">
-          <h3>2. Does the value make sense?</h3>
+          <h3><span class="step">2</span>Plausibility<small>Does the value make sense?</small></h3>
           <div class="node" data-node="cusum"><b>Sudden shift</b><span>CUSUM against NASA POWER</span><div class="meter"><i></i><u></u></div><em>–</em></div>
           <div class="node" data-node="trend"><b>Slow drift</b><span>Mann-Kendall trend</span><div class="meter"><i></i><u></u></div><em>–</em></div>
           <div class="node" data-node="replay"><b>Copied days</b><span>Replay matcher</span><div class="meter"><i></i><u></u></div><em>–</em></div>
           <div class="node" data-node="mahalanobis"><b>Odd combination</b><span>Mahalanobis distance</span><div class="meter"><i></i><u></u></div><em>–</em></div>
-          <div class="node side" data-node="neighbours"><b>Neighbours</b><span>Separate alert, never changes trust</span><em>–</em></div>
+          <div class="node side" data-node="neighbours"><b>Neighbours</b><span>Advisory only, never changes trust</span><em>–</em></div>
         </div>
         <div class="stage">
-          <h3>3. What do we decide?</h3>
+          <h3><span class="step">3</span>Decision<small>How is the data used?</small></h3>
           <div class="node" data-node="fusion"><b>Attack probability</b><span>Fusion of all detectors</span><div class="meter plain"><i></i></div><em>–</em></div>
           <div class="node" data-node="trust"><b>Trust</b><span>Falls fast, recovers slowly</span><div class="meter plain"><i></i></div><em>–</em></div>
-          <div class="node" data-node="decision"><b>Decision</b><span>Use, reduce or block this data</span><em>–</em></div>
+          <div class="node" data-node="decision"><b>Response</b><span>Use, de-weight or quarantine</span><em>–</em></div>
         </div>
       </div>
     </section>
 
-    <section class="card" aria-labelledby="feed-title">
-      <h2 id="feed-title">What happened</h2>
-      <ol id="feed" class="feed"></ol>
-      <p id="feed-empty" class="hint">No incident so far.</p>
+    <section class="card wide" aria-labelledby="traffic-title">
+      <div class="card-head">
+        <div>
+          <h2 id="traffic-title">Network traffic</h2>
+          <p class="hint">Every packet received by the base station and the verifier's decision</p>
+        </div>
+        <p class="rate"><strong id="rate-packets">0</strong> packets/s <span aria-hidden="true">·</span> <strong id="rate-bytes">0 B</strong>/s</p>
+      </div>
+      <div class="traffic-grid">
+        <div>
+          <div class="flow-wrap"><svg id="flow" viewBox="0 0 760 340" role="img" aria-label="Packets moving from the five sensors through the network link to the verifier and the base station"></svg></div>
+          <ul class="legend" aria-label="Packet types">
+            <li><i class="key key-heartbeat"></i>Heartbeat</li>
+            <li><i class="key key-reading"></i>Reading</li>
+            <li><i class="key key-rejected"></i>Rejected</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Packets per second, last 60 s</h3>
+          <div class="chart"><svg id="packets-chart" tabindex="0" role="img" aria-label="Packets accepted and rejected per second"></svg></div>
+          <ul class="legend" aria-label="Chart legend">
+            <li><i class="key key-heartbeat-bar"></i>Heartbeats</li>
+            <li><i class="key key-accepted"></i>Readings</li>
+            <li><i class="key key-rejected-bar"></i>Rejected</li>
+          </ul>
+          <h3>Latest packets</h3>
+          <div class="table-scroll">
+            <table class="packets">
+              <thead><tr><th scope="col">Station</th><th scope="col">Type</th><th scope="col">Seq</th><th scope="col">Verdict</th></tr></thead>
+              <tbody id="packet-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </section>
+
+    <section class="card wide" aria-labelledby="farm-title">
+      <div class="card-head">
+        <div>
+          <h2 id="farm-title">Water balance <span class="subject" id="farm-name">–</span></h2>
+          <p class="hint">30-day FAO-56 water balance behind the irrigation advisory, from trusted data only</p>
+        </div>
+      </div>
+      <div class="chart"><svg id="farm-chart" tabindex="0" role="img" aria-label="30-day water balance with the dry and severe limits"></svg></div>
+      <ul class="legend" aria-label="Chart legend">
+        <li><i class="key line series-1"></i>Water balance</li>
+        <li><i class="key line series-dry"></i>Dry limit: irrigate</li>
+        <li><i class="key line series-severe"></i>Severe limit: insurance payout</li>
+      </ul>
+    </section>
+
+    <section class="card wide" aria-labelledby="curves-title">
+      <div class="card-head">
+        <div>
+          <h2 id="curves-title">Readings and witnesses <span class="subject" id="curve-name">–</span></h2>
+          <p class="hint">What the sensor reports against what its neighbours and NASA POWER expect</p>
+        </div>
+        <div id="variable-picker" class="segments" role="group" aria-label="Variable shown in the chart"></div>
+      </div>
+      <div class="curve-grid">
+        <div>
+          <h3 id="main-title">Temperature</h3>
+          <div class="chart"><svg id="main-chart" tabindex="0" role="img" aria-label="What the sensor reports against what its witnesses expect"></svg></div>
+          <ul class="legend" aria-label="Chart legend">
+            <li><i class="key line series-1"></i>Sensor reports</li>
+            <li><i class="key line series-2"></i>Neighbours expect</li>
+            <li><i class="key line series-3"></i>NASA POWER expects</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Trust score</h3>
+          <div class="chart"><svg id="trust-chart" tabindex="0" role="img" aria-label="Trust of the station over time, with its limits"></svg></div>
+          <ul class="legend" aria-label="Chart legend">
+            <li><i class="key line series-1"></i>Trust</li>
+            <li><i class="key key-alarm"></i>Detector alarm</li>
+          </ul>
+        </div>
+      </div>
+      <details class="chart-table">
+        <summary>Last 10 days as a table</summary>
+        <div class="table-scroll"><table id="curve-table"></table></div>
+      </details>
+    </section>
+
+    <footer class="foot">SensorGuard · TSYP14 Track 2 · Signed telemetry, witness-based detection and graded response · River lines are approximate</footer>
   </div>
-
-  <section class="card wide" aria-labelledby="farm-title">
-    <div class="section-head">
-      <div>
-        <h2 id="farm-title">Farm decision: <span id="farm-name">–</span></h2>
-        <p class="hint">Irrigation and drought insurance, from the 30-day water balance.</p>
-      </div>
-    </div>
-    <p id="farm-story" class="story" role="status">Waiting for the first decision.</p>
-    <div class="farm-grid">
-      <div class="verdicts">
-        <div class="verdict" id="farm-without"><span>Without SensorGuard</span><strong>–</strong><small>–</small></div>
-        <div class="verdict" id="farm-with"><span>With SensorGuard</span><strong>–</strong><small>–</small></div>
-      </div>
-      <div>
-        <h3>30-day water balance (mm)</h3>
-        <div class="chart"><svg id="farm-chart" tabindex="0" role="img" aria-label="Water balance with and without SensorGuard, with the dry and severe limits"></svg></div>
-        <ul class="legend" aria-label="Chart legend">
-          <li><i class="key line series-2"></i>Without SensorGuard</li>
-          <li><i class="key line series-1"></i>With SensorGuard</li>
-          <li><i class="key line series-dry"></i>Dry limit</li>
-          <li><i class="key line series-severe"></i>Severe limit</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="card wide" aria-labelledby="curves-title">
-    <div class="section-head">
-      <h2 id="curves-title">Curves: <span id="curve-name">–</span></h2>
-      <div id="variable-picker" class="segments" role="group" aria-label="Variable shown in the chart"></div>
-    </div>
-    <div class="curve-grid">
-      <div>
-        <h3 id="main-title">Temperature</h3>
-        <div class="chart"><svg id="main-chart" tabindex="0" role="img" aria-label="What the sensor reports against what its witnesses expect"></svg></div>
-        <ul class="legend" aria-label="Chart legend">
-          <li><i class="key line series-1"></i>Sensor reports</li>
-          <li><i class="key line series-2"></i>Neighbours expect</li>
-          <li><i class="key line series-3"></i>NASA POWER expects</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Trust</h3>
-        <div class="chart"><svg id="trust-chart" tabindex="0" role="img" aria-label="Trust of the station over time, with its limits"></svg></div>
-        <ul class="legend" aria-label="Chart legend">
-          <li><i class="key line series-1"></i>Trust</li>
-          <li><i class="key key-alarm"></i>Detector alarm</li>
-        </ul>
-      </div>
-    </div>
-    <details class="chart-table">
-      <summary>Show the last 10 days as a table</summary>
-      <div class="table-scroll"><table id="curve-table"></table></div>
-    </details>
-  </section>
 
   <script src="/static/shared.js"></script>
   <script src="/static/traffic.js"></script>

@@ -10,10 +10,13 @@ const byId = (id) => document.getElementById(id);
 const launchButtons = new Map();
 const cards = new Map();
 const sensorButtons = new Map();
+const powerButtons = new Map();
+let powerOff = [];
 let built = false;
 let busy = false;
 let target = null;
 let latest = null;
+let paused = false;
 
 function element(name, className, parent, text) {
   const node = document.createElement(name);
@@ -51,8 +54,10 @@ async function act(work) {
 
 function setDisabled(value) {
   byId("stop").disabled = value;
+  byId("pause").disabled = value;
   byId("reset").disabled = value;
   for (const button of launchButtons.values()) button.disabled = value;
+  for (const button of powerButtons.values()) button.disabled = value;
 }
 
 function choose(slug) {
@@ -71,6 +76,11 @@ function build(status) {
     const state = element("small", "", words);
     button.addEventListener("click", () => choose(slug));
     sensorButtons.set(slug, { button, state });
+
+    const power = element("button", "switch", byId("power"));
+    power.type = "button";
+    power.addEventListener("click", () => act(() => post("/api/power", { station: slug, on: powerOff.includes(slug) })));
+    powerButtons.set(slug, { button: power, name });
   }
   target = status.active ? status.active.target : "clay";
 
@@ -109,8 +119,11 @@ function sensorClass(live) {
 function show(status) {
   latest = status;
   byId("day").textContent = status.clock
-    ? `${status.clock.day} · ${status.clock.running ? "running" : "paused"}`
+    ? `${status.clock.day} · ${status.clock.paused ? "paused by you" : status.clock.running ? "running" : "paused"}`
     : "Base station not reachable";
+  paused = Boolean(status.clock && status.clock.paused);
+  byId("pause").textContent = paused ? "Resume days" : "Pause days";
+  byId("pause").className = paused ? "paused" : "";
   const running = byId("running");
   if (status.active) {
     const name = status.stations[status.active.target];
@@ -120,6 +133,18 @@ function show(status) {
   } else {
     running.textContent = "No attack running";
     running.className = "running";
+  }
+
+  powerOff = status.power_off || [];
+  for (const [slug, { button, name }] of powerButtons) {
+    const off = powerOff.includes(slug);
+    const live = status.live ? status.live[slug] : null;
+    // Switched on but silent: its container is not running, so the switch cannot bring it back.
+    const silent = !off && live && !live.online;
+    button.textContent = off ? `${name}: OFF, switch on` : silent ? `${name}: ON, but no signal` : `${name}: ON, switch off`;
+    button.className = `switch ${off ? "off" : silent ? "silent" : "on"}`;
+    button.setAttribute("aria-pressed", String(!off));
+    button.title = silent ? "Start its container: docker compose up -d sensor-" + slug : "";
   }
 
   const targetName = status.stations[target];
@@ -154,6 +179,7 @@ async function refresh() {
   }
 }
 
+byId("pause").addEventListener("click", () => act(() => post("/api/pause", { paused: !paused })));
 byId("stop").addEventListener("click", () => act(() => post("/api/stop")));
 byId("reset").addEventListener("click", () => act(() => post("/api/reset")));
 refresh();

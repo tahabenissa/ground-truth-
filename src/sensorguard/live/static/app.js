@@ -2,6 +2,12 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MAP = { width: 560, height: 500, left: 86, top: 40, pixelsPerDegree: 730 };
+const BASE_SPOT = { x: 520, y: 395 };      // where the base station is drawn: a server, not a field site
+// Approximate river courses (latitude, longitude), drawn only to help people find their way on the map.
+const RIVERS = [
+  { name: "Kansas River", label: [39.205, -96.43], points: [[38.95, -97.45], [38.99, -97.0], [39.06, -96.8], [39.1, -96.7], [39.14, -96.63], [39.17, -96.57], [39.19, -96.45], [39.21, -96.15]] },
+  { name: "Republican River", label: [39.31, -97.02], points: [[39.6, -97.32], [39.4, -97.1], [39.25, -97.0], [39.15, -96.9], [39.06, -96.81]] },
+];
 // Close stations get their labels on opposite sides so they stay readable.
 const LABELS = {
   manhattan: { dx: -16, dy: 8, anchor: "end" },
@@ -15,8 +21,11 @@ const stations = new Map();
 const latest = new Map();
 const neighbourChecks = new Map();
 const links = new Map();
+const beats = new Map();      // accepted heartbeats per station: each station's block shows its own count
 const views = new Map();
+const shownLook = new Map();  // last color shown per station: a change gets a short animation
 let clockOffset = 0;
+let lastRejected = null;
 
 const byId = (id) => document.getElementById(id);
 
@@ -45,14 +54,25 @@ function buildViews(list) {
   const north = Math.max(...list.map((s) => s.latitude));
   const west = Math.min(...list.map((s) => s.longitude));
   const shrink = Math.cos((39.2 * Math.PI) / 180);
-  for (let x = 60; x < MAP.width; x += 110) svg("line", { class: "grid", x1: x, x2: x, y1: 10, y2: MAP.height - 10 }, map);
-  for (let y = 40; y < MAP.height; y += 110) svg("line", { class: "grid", x1: 10, x2: MAP.width - 10, y1: y, y2: y }, map);
+  const place = (lat, lon) => [MAP.left + (lon - west) * shrink * MAP.pixelsPerDegree, MAP.top + (north - lat) * MAP.pixelsPerDegree];
+  for (const river of RIVERS) {
+    const d = river.points.map(([lat, lon], i) => `${i ? "L" : "M"}${place(lat, lon).map((v) => v.toFixed(1)).join(" ")}`).join("");
+    svg("path", { class: "river", d }, map);
+    const [lx, ly] = place(...river.label);
+    svg("text", { class: "river-name", x: lx, y: ly }, map).textContent = river.name;
+  }
+  const linkLayer = svg("g", {}, map);
+  const base = svg("g", { class: "base-spot" }, map);
+  svg("rect", { x: BASE_SPOT.x - 16, y: BASE_SPOT.y - 13, width: 32, height: 26, rx: 5 }, base);
+  svg("path", { class: "base-lines", d: `M${BASE_SPOT.x - 9} ${BASE_SPOT.y - 4}h18M${BASE_SPOT.x - 9} ${BASE_SPOT.y + 4}h18` }, base);
+  svg("text", { class: "base-name", x: BASE_SPOT.x, y: BASE_SPOT.y + 30, "text-anchor": "middle" }, base).textContent = "Base station";
 
   for (const station of list) {
-    const x = MAP.left + (station.longitude - west) * shrink * MAP.pixelsPerDegree;
-    const y = MAP.top + (north - station.latitude) * MAP.pixelsPerDegree;
+    const [x, y] = place(station.latitude, station.longitude);
+    const wire = svg("line", { class: "link", x1: x, y1: y, x2: BASE_SPOT.x, y2: BASE_SPOT.y }, linkLayer);
     const label = LABELS[station.station] || LABELS.clay;
     const group = svg("g", {}, map);
+    svg("circle", { class: "ring", cx: x, cy: y, r: 11 }, group);
     svg("circle", { class: "halo", cx: x, cy: y, r: 11 }, group);
     svg("circle", { class: "dot", cx: x, cy: y, r: 7 }, group);
     const name = svg("text", { x: x + label.dx, y: y + label.dy, "text-anchor": label.anchor }, group);
@@ -65,10 +85,11 @@ function buildViews(list) {
     html("b", "", who, station.name);
     const detail = html("small", "", who);
     const reading = html("small", "reading", who);
+    const beat = html("small", "beats", who);
     const neighbours = html("small", "neighbours", who);
     const link = html("small", "link-alert", who);
     const badge = html("span", "badge", row);
-    views.set(station.station, { group, stateText, row, detail, reading, neighbours, link, badge });
+    views.set(station.station, { group, stateText, row, detail, reading, beat, neighbours, link, badge, wire });
     SG.names.set(station.station, station.name);
     group.addEventListener("click", () => chooseStation(station.station));
     row.tabIndex = 0;
@@ -117,8 +138,41 @@ function describeReading(reading) {
 
 function showClock(clock) {
   byId("sim-day").textContent = clock.day;
-  byId("clock-state").textContent = clock.finished ? "run finished" : clock.running
-    ? `running, ${clock.days_per_second} day/s` : "paused, no sensor online";
+  byId("clock-state").textContent = clock.finished ? "run finished" : clock.paused ? "paused by the presenter"
+    : clock.running ? `running, ${clock.days_per_second} day/s` : "paused, no sensor online";
+  if (clock.start && clock.end) {
+    const span = Date.parse(clock.end) - Date.parse(clock.start);
+    const done = span > 0 ? (Date.parse(clock.day) - Date.parse(clock.start)) / span : 0;
+    byId("run-progress").style.width = `${Math.max(0, Math.min(done, 1)) * 100}%`;
+    byId("run-progress").parentElement.classList.toggle("moving", Boolean(clock.running && !clock.paused && !clock.finished));
+  }
+  showRunBanner(clock);
+  SG.Detector.clock(clock);
+}
+
+// Says plainly why nothing moves: decisions only change when a new simulated day is scored.
+function showRunBanner(clock) {
+  const banner = byId("run-banner");
+  let tone = "";
+  let title = "";
+  let text = "";
+  if (clock.finished) {
+    tone = "done";
+    title = "Simulation finished.";
+    text = ` The simulated period ended on ${clock.end}. No new day is scored, so every decision stays frozen. Press "Reset demo" on the attacker page to start a new run.`;
+  } else if (clock.paused) {
+    tone = "paused";
+    title = "Paused by the presenter.";
+    text = " The days are frozen, so decisions do not change. Heartbeats still arrive. Press Resume to continue.";
+  } else if (!clock.running) {
+    tone = "waiting";
+    title = "Waiting for sensors.";
+    text = " The clock only moves while at least one sensor is online. Start a sensor to score new days.";
+  }
+  banner.hidden = !tone;
+  banner.className = `run-banner ${tone}`;
+  byId("run-title").textContent = title;
+  byId("run-text").textContent = text;
 }
 
 function showLedger(ledger) {
@@ -193,23 +247,52 @@ function render() {
     const chosen = station.station === SG.selected ? " selected" : "";
     view.group.setAttribute("class", `${shown.css}${chosen}`);
     view.row.className = `${shown.css}${chosen}`;
+    const before = shownLook.get(station.station);
+    shownLook.set(station.station, shown.css);
+    if (before !== undefined && before !== shown.css) {
+      SG.flash(view.badge, "pop");
+      if (!SG.reduced) view.row.animate([{ backgroundColor: "#dbe7fd" }, { backgroundColor: "transparent" }], { duration: 1400, easing: "ease-out" });
+    }
     view.badge.textContent = shown.badge;
-    view.stateText.textContent = shown.word;
+    view.stateText.textContent = station.online && station.trust !== null && station.trust !== undefined
+      ? `${shown.word} · ${station.trust.toFixed(2)}` : shown.word;
+    const attacked = links.has(station.station);
+    view.wire.setAttribute("class", `link${attacked ? " attacked" : station.online ? "" : " off"}`);
+    if (station.station === SG.selected) showInspector(station, shown);
     view.detail.textContent = describeTrust(station);
     view.reading.textContent = describeReading(latest.get(station.station));
     const neighbours = describeNeighbours(station);
     view.neighbours.textContent = neighbours.text;
     view.neighbours.className = neighbours.css;
     view.link.textContent = LINK_TEXT[links.get(station.station)] || "";
+    showBeats(station.station);
   }
-  byId("online-count").textContent = online;
+  SG.countTo(byId("online-count"), online);
   SG.Traffic.showStations([...stations.values()]);
   SG.Traffic.showLinks(links);
 }
 
+// The header of the floating inspector: which station, its status and what it reported last.
+function showInspector(station, shown) {
+  const badge = byId("insp-badge");
+  if (badge.textContent !== shown.badge && badge.textContent !== "–") SG.flash(badge, "pop");
+  badge.textContent = shown.badge;
+  badge.className = `insp-badge ${shown.css.split(" ")[0]}`;
+  byId("insp-sub").textContent = `${describeTrust(station)} · ${describeReading(latest.get(station.station))}`;
+}
+
+function showBeats(slug) {
+  const view = views.get(slug);
+  if (view) view.beat.textContent = `Heartbeats received: ${(beats.get(slug) || 0).toLocaleString("en-US")}`;
+}
+
 function showRecords(records) {
-  byId("accepted-count").textContent = records.accepted.toLocaleString("en-US");
-  byId("rejected-count").textContent = records.rejected.toLocaleString("en-US");
+  // Readings are the data. Heartbeats only say "alive", one per second, even while the days are paused.
+  const readings = records.readings ? records.readings.accepted : records.accepted;
+  SG.countTo(byId("accepted-count"), readings);
+  SG.countTo(byId("rejected-count"), records.rejected);
+  if (lastRejected !== null && records.rejected > lastRejected) SG.flash(byId("rejected-count").closest(".kpi"), "alert-flash");
+  lastRejected = records.rejected;
 }
 
 function setConnection(text, className) {
@@ -226,6 +309,10 @@ function connect() {
     const event = JSON.parse(message.data);
     if (event.type === "packet") {      // many per second: only the views that show packets are updated
       SG.Traffic.packet(event);
+      if (event.kind === "heartbeat" && event.decision !== "reject" && event.station) {
+        beats.set(event.station, (beats.get(event.station) || 0) + 1);
+        showBeats(event.station);
+      }
       SG.Detector.packet(event);
       return;
     }
@@ -243,6 +330,9 @@ function connect() {
       for (const [slug, check] of Object.entries(event.neighbours || {})) neighbourChecks.set(slug, check);
       links.clear();
       for (const [slug, link] of Object.entries(event.links || {})) links.set(slug, link.reason);
+      beats.clear();
+      for (const [slug, n] of Object.entries(event.heartbeats || {})) beats.set(slug, n);
+      shownLook.clear();
       buildViews(event.stations);
       showRecords(event.records);
       showClock(event.clock);

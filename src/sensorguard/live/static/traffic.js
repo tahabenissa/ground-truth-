@@ -164,7 +164,7 @@ SG.Traffic = (() => {
   function bin(second) {
     let last = bins[bins.length - 1];
     if (!last || last.second !== second) {
-      last = { second, accepted: 0, rejected: 0, bytes: 0 };
+      last = { second, heartbeat: 0, reading: 0, rejected: 0, bytes: 0 };
       bins.push(last);
       bins = bins.filter((b) => b.second > second - SECONDS);
     }
@@ -182,10 +182,12 @@ SG.Traffic = (() => {
     const now = Math.floor(Date.now() / 1000);
     const series = [];
     const known = new Map(bins.map((b) => [b.second, b]));
-    for (let s = now - SECONDS + 1; s <= now; s += 1) series.push(known.get(s) || { second: s, accepted: 0, rejected: 0, bytes: 0 });
+    const empty = (s) => ({ second: s, heartbeat: 0, reading: 0, rejected: 0, bytes: 0 });
+    for (let s = now - SECONDS + 1; s <= now; s += 1) series.push(known.get(s) || empty(s));
+    const total = (b) => b.heartbeat + b.reading + b.rejected;
 
-    const finished = known.get(now - 1) || { accepted: 0, rejected: 0, bytes: 0 };
-    document.getElementById("rate-packets").textContent = finished.accepted + finished.rejected;
+    const finished = known.get(now - 1) || empty(now - 1);
+    document.getElementById("rate-packets").textContent = total(finished);
     document.getElementById("rate-bytes").textContent = finished.bytes >= 1000 ? `${(finished.bytes / 1000).toFixed(1)} kB` : `${finished.bytes} B`;
 
     const width = Math.max(260, chartWrap.clientWidth);
@@ -193,7 +195,7 @@ SG.Traffic = (() => {
     const m = { top: 8, right: 4, bottom: 20, left: 30 };
     const plotW = width - m.left - m.right;
     const plotH = height - m.top - m.bottom;
-    const top = niceMax(Math.max(...series.map((b) => b.accepted + b.rejected)));
+    const top = niceMax(Math.max(...series.map(total)));
     const y = (v) => m.top + plotH * (1 - v / top);
     const barW = plotW / SECONDS;
     chart.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -208,19 +210,21 @@ SG.Traffic = (() => {
     series.forEach((b, i) => {
       const x = m.left + i * barW + 0.5;
       const w = Math.max(barW - 1.5, 1.5);
-      if (b.accepted) {
-        svg("rect", { class: "bar accepted", x, y: y(b.accepted), width: w, height: Math.max(y(0) - y(b.accepted), 1), rx: 1 }, chart);
-      }
-      if (b.rejected) {
-        const base = y(b.accepted) - (b.accepted ? 1.5 : 0);
-        svg("rect", { class: "bar rejected", x, y: base - (y(0) - y(b.rejected)), width: w, height: Math.max(y(0) - y(b.rejected), 2), rx: 1 }, chart);
+      // Stacked from the bottom: heartbeats, then readings, then rejected packets, with a 1.5 px gap between them.
+      let below = 0;
+      for (const [count, css] of [[b.heartbeat, "heartbeat"], [b.reading, "accepted"], [b.rejected, "rejected"]]) {
+        if (!count) continue;
+        const gap = below ? 1.5 : 0;
+        const height = Math.max(y(0) - y(count) - gap, 1);
+        svg("rect", { class: `bar ${css}`, x, y: y(below) - gap - height, width: w, height, rx: 1 }, chart);
+        below += count;
       }
     });
     if (hover !== null && series[hover]) {
       const b = series[hover];
       const x = m.left + (hover + 0.5) * barW;
       svg("line", { class: "crosshair", x1: x, x2: x, y1: m.top, y2: y(0) }, chart);
-      tip.textContent = `${SECONDS - 1 - hover} s ago: ${b.accepted} accepted, ${b.rejected} rejected`;
+      tip.textContent = `${SECONDS - 1 - hover} s ago: ${b.reading} readings, ${b.heartbeat} heartbeats, ${b.rejected} rejected`;
       tip.hidden = false;
       tip.style.left = `${Math.min(x, width - 190)}px`;
       tip.style.top = "2px";
@@ -268,7 +272,8 @@ SG.Traffic = (() => {
   function packet(event) {
     const record = bin(Math.floor(Date.now() / 1000));
     if (event.decision === "reject") record.rejected += 1;
-    else record.accepted += 1;
+    else if (event.kind === "heartbeat") record.heartbeat += 1;
+    else record.reading += 1;
     record.bytes += event.bytes || 0;
     // Heartbeats are constant: readings and problems are what is worth reading in the table.
     if (event.kind !== "heartbeat" || event.decision !== "accept" || event.gap) {

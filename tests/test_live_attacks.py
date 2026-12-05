@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 from sensorguard import pipeline as pl
 from sensorguard.live import attacker as attacker_module
 from sensorguard.live.attacks import (
-    INTRUDER_FILE, LINK_FILE, PRESET_BY_ID, PRESETS, CommandFile, sensor_file, sensor_values, write_command,
+    INTRUDER_FILE, LINK_FILE, POWER_FILE, PRESET_BY_ID, PRESETS, CommandFile, powered_off, sensor_file, sensor_values,
+    write_command,
 )
 from sensorguard.live.base import BaseStation, create_app
 from sensorguard.live.clock import SimClock
@@ -253,6 +254,42 @@ def test_reset_needs_the_token(keys):
         assert client.get("/clock").json()["run"] == 2
 
 
+def test_a_paused_clock_stands_still_and_resumes():
+    now = [0.0]
+    clock = SimClock(days_per_second=1, monotonic=lambda: now[0])
+    clock.update(True)
+    now[0] = 3.0
+    clock.update(True)
+    assert clock.day == "2024-06-18"
+    clock.paused = True
+    now[0] = 20.0
+    assert clock.update(True) is True and not clock.running
+    assert clock.day == "2024-06-18" and clock.as_dict()["paused"] is True
+    clock.paused = False
+    clock.update(True)
+    now[0] = 22.0
+    clock.update(True)
+    assert clock.day == "2024-06-20"        # resumes from where it stood, without jumping over the pause
+
+
+def test_reset_clears_the_pause():
+    clock = SimClock()
+    clock.paused = True
+    clock.reset()
+    assert clock.paused is False
+
+
+def test_pause_needs_the_token(keys):
+    base = new_base(keys)
+    with TestClient(create_app(base=base, control_token="secret")) as client:
+        assert client.post("/control/pause", json={"paused": True}).status_code == 404
+        reply = client.post("/control/pause", json={"paused": True}, headers={"X-Control-Token": "secret"})
+        assert reply.status_code == 200 and reply.json()["paused"] is True and base.clock.paused
+        assert client.get("/clock").json()["paused"] is True
+        client.post("/control/pause", json={"paused": False}, headers={"X-Control-Token": "secret"})
+        assert base.clock.paused is False
+
+
 def test_reset_is_off_without_a_token(keys):
     with TestClient(create_app(base=new_base(keys), control_token="")) as client:
         assert client.post("/control/reset", headers={"X-Control-Token": ""}).status_code == 404
@@ -358,6 +395,26 @@ def test_every_packet_is_shown_and_one_forged_packet_is_one_incident(keys, tmp_p
     assert base.links["clay"]["reason"] == "forged"
 
 
+def test_readings_and_heartbeats_are_counted_apart(keys, tmp_path):
+    path = tmp_path / "base.sqlite"
+    base = BaseStation(load_registry(keys / "base" / "trust.json"), store=Store(path), clock=SimClock())
+    state = SensorState(tmp_path / "s.json")
+    base.handle(next_heartbeat(key_of(keys), CLAY.id, state, 0, NOW), NOW)
+    base.handle(next_heartbeat(key_of(keys), CLAY.id, state, 0, NOW), NOW)
+    raw = next_reading(key_of(keys), CLAY.id, state, DEMO_START, VALUES)
+    base.handle(changed(raw, "temp_c", 0.12), NOW)
+    base.handle(next_reading(key_of(keys), CLAY.id, state, DEMO_START, VALUES), NOW)
+    counts = base.record_counts()
+    assert counts["heartbeats"] == {"accepted": 2, "rejected": 0}
+    assert counts["readings"] == {"accepted": 1, "rejected": 1}
+    assert (counts["accepted"], counts["rejected"]) == (3, 1)
+    again = BaseStation(load_registry(keys / "base" / "trust.json"), store=Store(path), clock=SimClock())
+    assert again.record_counts() == counts                  # kept after a restart, and not counted twice
+    assert again.state()["heartbeats"] == {"manhattan": 0, "rocky-ford": 0, "ashland": 0, "rock-springs": 0, "clay": 2}
+    asyncio.run(again.reset())
+    assert again.state()["heartbeats"]["clay"] == 0
+
+
 def test_curves_give_each_day_of_a_station(keys, tmp_path):
     base = new_base(keys)
     state = SensorState(tmp_path / "s.json")
@@ -379,6 +436,21 @@ def test_a_new_attack_replaces_the_old_one_and_stop_clears_all(console):
     client.post("/api/stop", content="{}", headers=JSON)
     assert CommandFile(control / LINK_FILE).current()["action"] == "none"
     assert CommandFile(control / INTRUDER_FILE).current()["action"] == "none"
+
+
+def test_the_console_switches_a_sensor_off_and_on(console):
+    controller, client, control = console
+    reply = client.post("/api/power", content='{"station":"clay","on":false}', headers=JSON)
+    assert reply.status_code == 200 and reply.json()["power_off"] == ["clay"]
+    command = CommandFile(control / POWER_FILE).current()
+    assert powered_off(command, "clay") and not powered_off(command, "manhattan")
+    client.post("/api/stop", content="{}", headers=JSON)                 # Stop ends attacks, not the switch
+    assert powered_off(CommandFile(control / POWER_FILE).current(), "clay")
+    client.post("/api/power", content='{"station":"clay","on":true}', headers=JSON)
+    assert not powered_off(CommandFile(control / POWER_FILE).current(), "clay")
+    assert [e["event"] for e in controller.truth()][-2:] == ["switch off", "switch on"] or \
+        "switch off" in [e["event"] for e in controller.truth()]
+    assert client.post("/api/power", content='{"station":"nowhere","on":false}', headers=JSON).status_code == 404
 
 
 def test_replay_waits_until_there_is_a_week_to_copy(console):

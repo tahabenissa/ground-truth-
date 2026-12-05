@@ -1,9 +1,9 @@
 "use strict";
 
-// The farm decision of the selected station, with and without SensorGuard.
+// The irrigation advisory of the selected station, computed from the data SensorGuard trusts.
 SG.Farm = (() => {
   const LEVELS = ["Normal", "Dry: irrigate", "Severe drought: insurance payout"];
-  const NONE = "No decision";
+  const NONE = "No advisory";
   const chart = new SG.Charts.LineChart("farm-chart");
   const story = document.getElementById("farm-story");
   const rows = new Map();
@@ -14,34 +14,33 @@ SG.Farm = (() => {
   const word = (level) => (level === null || level === undefined ? NONE : LEVELS[level]);
   const millimetres = (value) => (value === null || value === undefined ? "Balance unknown" : `Balance ${value.toFixed(0)} mm`);
 
-  function setVerdict(id, level, detail) {
-    const box = document.getElementById(id);
+  function setVerdict(level, detail) {
+    const box = document.getElementById("farm-advice");
+    const changed = box.dataset.level !== undefined && box.dataset.level !== String(level);
+    box.dataset.level = String(level);
     box.className = `verdict${level === null || level === undefined ? "" : ` level-${level}`}`;
     box.querySelector("strong").textContent = word(level);
     box.querySelector("small").textContent = detail;
+    if (changed) SG.flash(box, "pop");
   }
 
   function describe(row) {
     if (!row) return ["", "Waiting for the first decision."];
-    if (row.level_without === null || row.level_with === null) {
-      return ["warn", "No decision today: some readings are missing from the last 30 days."];
-    }
-    if (row.level_without !== row.level_with) {
-      return ["bad", `Without SensorGuard the farmer is told "${word(row.level_without)}". With it: "${word(row.level_with)}", because data it does not trust is replaced by its witness.`];
+    if (row.level_with === null || row.level_with === undefined) {
+      return ["warn", "No advisory today: readings are missing from the last 30 days."];
     }
     if (row.confidence === "DEGRADED") {
-      return ["warn", `Both give "${word(row.level_with)}", but this station was not fully trusted in the last 30 days. Verify before acting.`];
+      return ["warn", "This station was not fully trusted in the last 30 days. Untrusted days were replaced by the witness estimate. Verify in the field before acting."];
     }
-    return ["", `Both give "${word(row.level_with)}", from data trusted for the last 30 days.`];
+    return ["", "Based on 30 days of trusted readings."];
   }
 
   function draw() {
     const list = days.map((d) => rows.get(d));
     const last = list[list.length - 1];
     document.getElementById("farm-name").textContent = SG.nameOf(SG.selected);
-    setVerdict("farm-without", last?.level_without, last ? millimetres(last.balance_without) : "–");
-    setVerdict("farm-with", last?.level_with, last
-      ? `${millimetres(last.balance_with)} · ${last.confidence === "TRUSTED" ? "Trusted" : "Verify first"}` : "–");
+    setVerdict(last?.level_with, last
+      ? `${millimetres(last.balance_with)} · ${last.confidence === "TRUSTED" ? "Data trusted" : "Verify first"}` : "–");
     const [tone, text] = describe(last);
     story.textContent = text;
     story.className = `story ${tone}`;
@@ -51,8 +50,7 @@ SG.Farm = (() => {
       unit: "mm",
       endLabels: true,
       series: [
-        { label: "Without", css: "series-2", values: list.map((r) => r.balance_without) },
-        { label: "With", css: "series-1", values: list.map((r) => r.balance_with) },
+        { label: "Balance", css: "series-1", values: list.map((r) => r.balance_with) },
         { label: "Dry limit", css: "series-dry", values: list.map((r) => r.dry) },
         { label: "Severe limit", css: "series-severe", values: list.map((r) => r.severe) },
       ],

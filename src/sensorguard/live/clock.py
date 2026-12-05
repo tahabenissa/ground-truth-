@@ -22,6 +22,7 @@ class SimClock:
             raise ValueError(f"day {self.current} is outside the run {start} to {end}")
         self.days_per_second = days_per_second
         self.running = False
+        self.paused = False         # set by the presenter, to explain an attack while the days stand still
         self._monotonic = monotonic
         self._last: float | None = None
 
@@ -36,6 +37,7 @@ class SimClock:
     def reset(self) -> None:
         self.current = self.start
         self.running = False
+        self.paused = False
         self._last = None
 
     def timestamp(self) -> int:
@@ -44,7 +46,7 @@ class SimClock:
     def update(self, any_online: bool) -> bool:
         """Advance if it is time. Returns True if the day or the running state changed."""
         was = (self.current, self.running)
-        self.running = any_online and not self.finished
+        self.running = any_online and not self.finished and not self.paused
         if not self.running:
             self._last = None
             return was != (self.current, self.running)
@@ -60,6 +62,6 @@ class SimClock:
         return was != (self.current, self.running)
 
     def as_dict(self) -> dict:
-        return {"day": self.day, "running": self.running, "finished": self.finished,
+        return {"day": self.day, "running": self.running, "finished": self.finished, "paused": self.paused,
                 "start": self.start.isoformat(), "end": self.end.isoformat(),
                 "days_per_second": self.days_per_second}

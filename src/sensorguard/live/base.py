@@ -59,6 +59,8 @@ CHECK_NEIGHBOURS = "check_neighbours"
 NEIGHBOUR_STATE = "neighbour_state"
 FINAL_DAY_WAIT_S = 1.5      # the last day has no next day to show that every station had time to report
 LINK_ALERT_S = 4.0          # how long a rejected packet keeps the link red
+BEAT_PREFIX = "beat:"         # accepted heartbeats per station ("beat:clay")
+TYPE_PREFIX = "type:"         # counters per record type ("type:reading:accept"), kept apart from the verdicts
 RESET_QUIET_S = 1.0         # packets from before a reset may still be on their way
 
 
@@ -114,7 +116,10 @@ class BaseStation:
         self.readings = vfy.Verifier(registry, cadence=DAY_S, margin=DAY_S,
                                      state=self.store.load_verifier(READING_CHAIN))
         self.registry = registry
-        self.counts: Counter[str] = Counter(self.store.counters())
+        stored = self.store.counters()
+        self.counts: Counter[str] = Counter({k: n for k, n in stored.items() if not k.startswith((TYPE_PREFIX, BEAT_PREFIX))})
+        self.beats: Counter[str] = Counter({k[len(BEAT_PREFIX):]: n for k, n in stored.items() if k.startswith(BEAT_PREFIX)})
+        self.by_type: Counter[str] = Counter({k[len(TYPE_PREFIX):]: n for k, n in stored.items() if k.startswith(TYPE_PREFIX)})
         self.ledger = self.store.audit(self._signature_ok)
         if not self.ledger["ok"]:
             self._record_break()
@@ -154,6 +159,13 @@ class BaseStation:
         key = f"{verdict.decision}:{verdict.reason}"
         self.counts[key] += 1
         self.store.count(key)
+        typed = f"{self._kind(verdict)}:{verdict.decision}"
+        self.by_type[typed] += 1
+        self.store.count(TYPE_PREFIX + typed)
+        if typed.startswith("heartbeat:") and verdict.decision != vfy.REJECT and verdict.record.sensor_id in BY_ID:
+            slug = BY_ID[verdict.record.sensor_id].slug
+            self.beats[slug] += 1
+            self.store.count(BEAT_PREFIX + slug)
         self._show_packet(raw, verdict)
         if verdict.decision == vfy.REJECT or verdict.gap:
             sensor = verdict.record.sensor_id if verdict.record and verdict.record.sensor_id in BY_ID else None
@@ -166,6 +178,12 @@ class BaseStation:
             if sensor is not None and (verdict.gap or verdict.reason in (vfy.FORGED, vfy.REPLAY)):
                 self._link_alert(BY_ID[sensor].slug, vfy.GAP if verdict.gap else verdict.reason)
         return verdict
+
+    @staticmethod
+    def _kind(verdict: vfy.Verdict) -> str:
+        record = verdict.record
+        return "unknown" if record is None else "heartbeat" if record.type == rec.HEARTBEAT else \
+            "reading" if record.type == rec.READING else "unknown"
 
     def _show_packet(self, raw: bytes, verdict: vfy.Verdict) -> None:
         """One event per packet, for the live traffic view."""
@@ -369,6 +387,8 @@ class BaseStation:
             self.store.set_meta("run_id", str(self.run_id))
             self.clock.reset()
             self.counts.clear()
+            self.by_type.clear()
+            self.beats.clear()
             self._published_counts = {}
             self.links.clear()
             self._farm_cache.clear()
@@ -415,6 +435,7 @@ class BaseStation:
                 "latest": latest, "history_days": self.store.history_days(),
                 "assessments": {slug: self._public(result) for slug, result in self.assessments.items()},
                 "neighbours": self.neighbour_checks, "run": self.run_id, "events": self.store.recent_events(),
+                "heartbeats": {s.slug: self.beats.get(s.slug, 0) for s in STATIONS},
                 "links": {slug: {"state": "attacked", "reason": link["reason"]} for slug, link in self.links.items()},
                 "scoring": {"enabled": self.brain is not None, "waiting": self._to_score.qsize(),
                             "last_ms": self.last_score_ms}}
@@ -459,7 +480,12 @@ class BaseStation:
     def record_counts(self) -> dict:
         accepted = sum(n for key, n in self.counts.items() if not key.startswith(vfy.REJECT))
         rejected = sum(n for key, n in self.counts.items() if key.startswith(vfy.REJECT))
-        return {"accepted": accepted, "rejected": rejected, "by_verdict": dict(sorted(self.counts.items()))}
+        def of(kind: str) -> dict:
+            mine = {k: n for k, n in self.by_type.items() if k.startswith(f"{kind}:")}
+            return {"accepted": sum(n for k, n in mine.items() if not k.endswith(f":{vfy.REJECT}")),
+                    "rejected": sum(n for k, n in mine.items() if k.endswith(f":{vfy.REJECT}"))}
+        return {"accepted": accepted, "rejected": rejected, "readings": of("reading"), "heartbeats": of("heartbeat"),
+                "by_verdict": dict(sorted(self.counts.items()))}
 
     def audit(self) -> dict:
         """Re-check the ledger. A break is recorded, pushed to the screens, and stays until the demo is reset."""
@@ -587,10 +613,25 @@ def create_app(trust_file: str | Path | None = None, base: BaseStation | None = 
     async def clock():
         return {**base.clock.as_dict(), "run": base.run_id}
 
+    def allowed(request: Request) -> bool:
+        given = request.headers.get("x-control-token", "")
+        return bool(token) and hmac.compare_digest(given.encode(), token.encode())
+
+    @app.post("/control/pause")
+    async def control_pause(request: Request):
+        """The presenter stops the simulated days to explain an attack.  Heartbeats go on, so stations stay online."""
+        if not allowed(request):
+            return JSONResponse({"error": "not found"}, status_code=404)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        base.clock.paused = bool(body.get("paused", True)) if isinstance(body, dict) else True
+        return {"paused": base.clock.paused, "day": base.clock.day}
+
     @app.post("/control/reset")
     async def control_reset(request: Request):
-        given = request.headers.get("x-control-token", "")
-        if not token or not hmac.compare_digest(given.encode(), token.encode()):
+        if not allowed(request):
             return JSONResponse({"error": "not found"}, status_code=404)
         if base.resetting:
             return JSONResponse({"error": "already resetting"}, status_code=409)
