@@ -80,6 +80,7 @@ button:hover:not(:disabled) { background: #fdeeeb; }
 button:focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
 button:disabled { opacity: .55; cursor: wait; }
 button.launch { background: var(--red); color: #fff; }
+button.paused { border-color: var(--dark); background: var(--dark); color: #fff; }
 button.launch:hover:not(:disabled) { background: var(--dark); }
 
 .stage-link {
@@ -155,6 +156,12 @@ button.sensor small { color: var(--muted); font-size: .76rem; }
 .sensor.green .light { background: #1f8a4c; }
 .sensor.orange .light { background: #b86e00; }
 .sensor.red .light { background: var(--red); }
+
+button.switch { min-height: 44px; font-size: .86rem; }
+button.switch.on { border-color: #1f8a4c; background: #fff; color: #176b3b; }
+button.switch.off { border-color: #647186; background: #647186; color: #fff; }
+button.switch.silent { border-color: var(--line); background: #fff; color: var(--muted); }
+#power-title { margin: 12px 0 6px; color: var(--dark); font-size: .95rem; }
 
 .tag { align-self: flex-start; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: .72rem; font-weight: 600; }
 .tag.good { border-color: #1f8a4c; color: #176b3b; }

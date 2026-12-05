@@ -1,0 +1,102 @@
+{
+  "kansas_Ashland_Bottoms_2021-01-01_2024-12-31.csv": {
+    "bytes": 63752,
+    "sha256": "2a0295f31369943c616c7c095bac8c41820bbd8270c38798a525a7a551685048",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Clay_2021-01-01_2024-12-31.csv": {
+    "bytes": 63413,
+    "sha256": "064c63c6d09407b136dac28219afdd892de1f7adc53114f90ce29f1dcfe204fe",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Flickner_Tech_Farm_2021-01-01_2024-12-31.csv": {
+    "bytes": 63767,
+    "sha256": "3619eda7693b857de593c3185bd86823608c31c698873a47333d69def926ea58",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Harvey_2021-01-01_2024-12-31.csv": {
+    "bytes": 30185,
+    "sha256": "3f5fdd128fdc3098636eb5fecefcfa67a8f40313ea269b938d53cf1c5ac1d817",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Hutchinson_1NW_GMD_2021-01-01_2024-12-31.csv": {
+    "bytes": 31219,
+    "sha256": "41e53cde60ae66f62b520ef3996f60790dd29e5603eda4a957430f201f444728",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Konza_Prairie_2021-01-01_2024-12-31.csv": {
+    "bytes": 37975,
+    "sha256": "f27e86af3441918c6f234bad4f7bc89849d707c03940d538f9daea9f3710e60c",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Manhattan_2021-01-01_2024-12-31.csv": {
+    "bytes": 63688,
+    "sha256": "095031e7003aed6eed61298cd02384dc757a4b262bedc64d02ab3cd675483c5e",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_McPherson_1S_2021-01-01_2024-12-31.csv": {
+    "bytes": 63827,
+    "sha256": "730cde0b9320ddf9bff0b37944819a60102f76b7bb2e1951d24f9556148f36bf",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_McPherson_2021-01-01_2024-12-31.csv": {
+    "bytes": 32664,
+    "sha256": "db3621ac7eeb9487219742a49ca8cf9af868727b417e2faec548ca478e8275b0",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Mount_Hope_3NE_2021-01-01_2024-12-31.csv": {
+    "bytes": 37676,
+    "sha256": "a75994f08695e9308abd1abd82b450e5ea0927187571ad5c7508b6a89e4ee22b",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Mount_Hope_3NE_GMD_2021-01-01_2024-12-31.csv": {
+    "bytes": 62051,
+    "sha256": "c1222422579e6b34f5fa28221b528d18d34dc3ba78cd882cc783a12a610d0607",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Rock_Springs_2021-01-01_2024-12-31.csv": {
+    "bytes": 63792,
+    "sha256": "4d79d351d6674ace00b58c52374fddb516768f19c68b2823fec17263840a8c56",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Rocky_Ford_2021-01-01_2024-12-31.csv": {
+    "bytes": 63552,
+    "sha256": "72f60e3ff0c498c46e4b878f2c4c58d596849187195286490d05791b53babf93",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "kansas_Sedgwick_2021-01-01_2024-12-31.csv": {
+    "bytes": 30380,
+    "sha256": "d1bd60b808404cf1d5736f97393b550a35924cab8837703bf812afaa996cabff",
+    "source": "Kansas Mesonet API via ksmesopy"
+  },
+  "power_38.867_-96.903_20210101_20241231.json": {
+    "bytes": 120127,
+    "sha256": "41e0d3ec52ca74b66fcfc49a3be37772b49b0fa453aedf459cf09d25310c2fb5",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=38.866853&lon=-96.902869&start=20210101&end=20241231"
+  },
+  "power_39.088_-96.546_20210101_20241231.json": {
+    "bytes": 120176,
+    "sha256": "634bc9f81a148aa8491c801173174dd8127ec579c295b14db5214817d9747159",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=39.0884&lon=-96.5458&start=20210101&end=20241231"
+  },
+  "power_39.126_-96.637_20210101_20241231.json": {
+    "bytes": 120083,
+    "sha256": "4d67a103910b246c8af887dec165b32b903669630dd66fceebfdee20a4a164a0",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=39.125773&lon=-96.63653&start=20210101&end=20241231"
+  },
+  "power_39.209_-96.592_20210101_20241231.json": {
+    "bytes": 120083,
+    "sha256": "205a991e26a02c8c07c08bc068a11814b46b217951175904d16c5d84de9888ac",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=39.20857&lon=-96.59169&start=20210101&end=20241231"
+  },
+  "power_39.232_-96.580_20210101_20241231.json": {
+    "bytes": 120082,
+    "sha256": "028f87f85190212978c587d321d3ead8888c5cfbacc1ade31c0ca9ca6fe0d390",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=39.23164&lon=-96.58049&start=20210101&end=20241231"
+  },
+  "power_39.418_-97.140_20210101_20241231.json": {
+    "bytes": 120109,
+    "sha256": "b27e4a9f0845e7e7c3c80e876d6a53c6dbd1dfcbc16324e1956c030783dad930",
+    "source": "https://power.larc.nasa.gov/api/temporal/daily/point?lat=39.41796&lon=-97.13977&start=20210101&end=20241231"
+  }
+}

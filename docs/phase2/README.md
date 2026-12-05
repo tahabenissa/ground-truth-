@@ -80,6 +80,8 @@ One document per step of [`full plan for phase 2.md`](../full%20plan%20for%20pha
 |---|---|---|---|
 | 6.1 | [Live dashboard and sensor picker](6.1-live-dashboard-and-sensor-picker.md) | Done | Test on real phones |
 | 6.2 | [Stage view](6.2-stage-view.md) | Done | Try on the real datashow |
+| 6.3 | [Dashboard redesign](6.3-dashboard-redesign.md) | Done | Rebuild the base image for the running demo |
+| – | [Run from a clean clone](run-from-a-clean-clone.md) | Done | Have a teammate try it on their own computer |
 | Gate 3 | [The full demo](gate-3.md) | **Passed**, 9 of 9 | Time the spoken demo |
 
 ## Stage 7: Win the hidden test

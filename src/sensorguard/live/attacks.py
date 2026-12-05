@@ -48,6 +48,11 @@ PRESET_BY_ID = {p["id"]: p for p in PRESETS}
 
 LINK_FILE = "link.json"
 INTRUDER_FILE = "intruder.json"
+POWER_FILE = "power.json"       # {"id": ..., "off": ["clay"]}: sensors switched off from the demo console
+
+
+def powered_off(command: dict | None, slug: str) -> bool:
+    return bool(command) and slug in (command.get("off") or [])
 
 
 def sensor_file(slug: str) -> str:

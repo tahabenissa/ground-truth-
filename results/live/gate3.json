@@ -12,8 +12,8 @@
       ],
       "only_target": true,
       "p3": true,
-      "seconds": 36.3,
-      "reset_seconds": 7.4,
+      "seconds": 36.4,
+      "reset_seconds": 3.46,
       "reset_ok": true
     },
     {
@@ -27,8 +27,8 @@
       ],
       "only_target": true,
       "p3": true,
-      "seconds": 36.3,
-      "reset_seconds": 7.78,
+      "seconds": 36.2,
+      "reset_seconds": 3.02,
       "reset_ok": true
     },
     {
@@ -43,7 +43,7 @@
       "only_target": true,
       "p3": true,
       "seconds": 36.4,
-      "reset_seconds": 7.16,
+      "reset_seconds": 3.8,
       "reset_ok": true
     }
   ],
@@ -86,12 +86,12 @@
     {
       "check": "Each demo fits in 120 s",
       "passed": true,
-      "detail": "36.3 s, 36.3 s, 36.4 s"
+      "detail": "36.4 s, 36.2 s, 36.4 s"
     },
     {
       "check": "Reset under 10 s",
       "passed": true,
-      "detail": "7.4 s, 7.78 s, 7.16 s"
+      "detail": "3.46 s, 3.02 s, 3.8 s"
     }
   ]
 }

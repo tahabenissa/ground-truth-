@@ -24,6 +24,8 @@ let station = "clay";
 let run = null;
 let busy = false;
 let polling = false;
+let paused = false;
+let powerOff = [];
 
 function node(name, className, parent, text) {
   const element = document.createElement(name);
@@ -65,6 +67,8 @@ async function act(work) {
 
 function setDisabled(value) {
   byId("stop").disabled = value;
+  byId("pause").disabled = value;
+  byId("power-toggle").disabled = value;
   byId("reset").disabled = value;
   for (const button of attackButtons.values()) button.disabled = value;
 }
@@ -91,7 +95,7 @@ function build(status) {
 
     const tile = node("div", "tile", byId("tiles"));
     node("b", "", tile, name);
-    tiles.set(slug, { tile, state: node("span", "", tile, "–") });
+    tiles.set(slug, { tile, state: node("span", "", tile, "–"), beats: node("small", "beats", tile, "") });
   }
   let group = null;
   for (const preset of status.presets) {
@@ -174,7 +178,8 @@ function storyOf(state) {
   if (link === "replay") return ["bad", `${name}: an old packet was sent again. Sequence too low, packet rejected.`];
   if (link === "gap") return ["warn", `${name}: records went missing on the way. The hash chain shows the hole.`];
   const item = state.stations.find((s) => s.station === station);
-  if (!item || !item.online) return ["warn", `${name} is silent: no valid heartbeat.`];
+  if (item && !item.online && item.reason === "goodbye") return ["warn", `${name} is switched off: it sent a signed goodbye, so it is gray, not under attack.`];
+  if (!item || !item.online) return ["warn", `${name} is silent: no valid heartbeat for 3 seconds.`];
   const scored = state.assessments?.[station];
   const near = state.neighbours?.[station];
   const also = near?.status === "disagree" ? ` Neighbours disagree on ${near.variable}.` : "";
@@ -226,8 +231,12 @@ function setVerdict(id, level) {
 
 function show(data) {
   const { state, active } = data;
-  byId("day").textContent = `${state.clock.day}${state.clock.running ? "" : " · paused"}`;
-  byId("counts").textContent = `${state.records.accepted.toLocaleString("en-US")} accepted · ${state.records.rejected.toLocaleString("en-US")} rejected`;
+  paused = Boolean(state.clock.paused);
+  byId("day").textContent = `${state.clock.day}${paused ? " · paused" : state.clock.running ? "" : " · waiting"}`;
+  byId("pause").textContent = paused ? "Resume" : "Pause";
+  byId("pause").className = paused ? "paused" : "";
+  const readings = state.records.readings ? state.records.readings.accepted : state.records.accepted;
+  byId("counts").textContent = `${readings.toLocaleString("en-US")} readings · ${state.records.rejected.toLocaleString("en-US")} rejected`;
   const ledger = byId("ledger");
   ledger.textContent = state.ledger.ok ? "Ledger intact" : "LEDGER BROKEN";
   ledger.className = `fact-ledger ${state.ledger.ok ? "ok" : "broken"}`;
@@ -238,11 +247,16 @@ function show(data) {
     if (view) {
       view.tile.className = `tile ${look.css}${item.station === station ? " chosen" : ""}`;
       view.state.textContent = look.word;
+      view.beats.textContent = `${(state.heartbeats?.[item.station] || 0).toLocaleString("en-US")} heartbeats`;
     }
     const button = pickers.get(item.station);
     if (button) button.className = look.css.split(" ")[0];
   }
 
+  powerOff = data.power_off || [];
+  const off = powerOff.includes(station);
+  byId("power-toggle").textContent = off ? `${names[station]} is off: switch on` : `Switch ${names[station]} off`;
+  byId("power-toggle").className = `power-toggle${off ? " off" : ""}`;
   const running = byId("running");
   running.textContent = active ? `${SHORT[active.preset] || active.title} on ${names[active.target]}` : "No attack running";
   running.className = active ? "running on" : "running";
@@ -302,6 +316,8 @@ async function poll() {
   }
 }
 
+byId("power-toggle").addEventListener("click", () => act(() => post("/api/power", { station, on: powerOff.includes(station) })));
+byId("pause").addEventListener("click", () => act(() => post("/api/pause", { paused: !paused })));
 byId("stop").addEventListener("click", () => act(() => post("/api/stop")));
 byId("reset").addEventListener("click", () => act(() => post("/api/reset")));
 

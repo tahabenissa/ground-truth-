@@ -24,7 +24,7 @@ from pathlib import Path
 from sensorguard.trust import record as rec
 from sensorguard.trust.keys import FileSecureElement, SecureElement, sign_record
 
-from .attacks import CommandFile, sensor_file, sensor_values
+from .attacks import POWER_FILE, CommandFile, powered_off, sensor_file, sensor_values
 from .contract import ALIVE, BY_SLUG, GOODBYE, HEARTBEAT_EVERY_S, VARIABLES, day_to_ts, encode_reading
 
 SEND_TIMEOUT_S = 0.8
@@ -151,6 +151,7 @@ def run(slug: str, base_url: str, key_file: str, state_file: str, data_file: str
     state = SensorState(state_file)
     rows = load_station_file(data_file)
     attack = CommandFile(Path(control_dir) / sensor_file(slug))     # only used when this sensor is "hacked" in the demo
+    power = CommandFile(Path(control_dir) / POWER_FILE)               # the demo console can switch the sensor off
     stop = threading.Event()
     for name in (signal.SIGTERM, signal.SIGINT):
         signal.signal(name, lambda *_: stop.set())
@@ -161,8 +162,21 @@ def run(slug: str, base_url: str, key_file: str, state_file: str, data_file: str
     next_beat = next_clock = 0.0
     pending: bytes | None = None        # a signed reading not yet delivered: re-sent unchanged
     next_day: str | None = None         # while running, every day is delivered in order, even after an outage
+    switched_off = False
     while not stop.is_set():
         now = time.monotonic()
+        if powered_off(power.current(), slug):
+            if not switched_off:            # like stopping the container: a signed goodbye, then silence
+                switched_off = True
+                status = send(base_url, next_heartbeat(key, station.id, state, GOODBYE, int(time.time())))
+                print(f"{station.name}: switched off from the demo console, goodbye answered {status}", flush=True)
+                last_status = "off"
+            stop.wait(LOOP_EVERY_S)
+            continue
+        if switched_off:                    # like starting the container again: it joins the present day
+            switched_off = False
+            next_day, next_beat, next_clock = None, 0.0, 0.0
+            print(f"{station.name}: switched on from the demo console", flush=True)
         if now >= next_beat:
             next_beat = now + HEARTBEAT_EVERY_S
             status = send(base_url, next_heartbeat(key, station.id, state, ALIVE, int(time.time())))

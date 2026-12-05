@@ -277,6 +277,10 @@ SG.Charts = (() => {
       }
       run = data.run;
       bands = data.bands || bands;
+      if (bands && !SG.bands) {
+        SG.bands = bands;      // the trust gauge marks the same limits
+        SG.Detector.render();
+      }
       for (const row of data.days) rows.set(row.day, row);
       days = [...rows.keys()].sort();
       if (data.days.length || !days.length) draw();

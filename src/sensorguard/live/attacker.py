@@ -27,7 +27,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .attacks import INTRUDER_FILE, LINK_FILE, PRESET_BY_ID, PRESETS, sensor_file, write_command
+from .attacks import INTRUDER_FILE, LINK_FILE, POWER_FILE, PRESET_BY_ID, PRESETS, CommandFile, sensor_file, write_command
 from .contract import BY_SLUG, DEMO_START, STATIONS
 
 STATIC = Path(__file__).with_name("static_attacker")
@@ -45,6 +45,8 @@ class Controller:
             base_url.rstrip("/"), Path(control_dir), Path(truth_file), scales, token
         self.active: dict | None = None
         self._lock = threading.Lock()
+        saved = CommandFile(self.control_dir / POWER_FILE).current() or {}
+        self.power_off: set[str] = {s for s in saved.get("off") or [] if s in BY_SLUG}
 
     def clock(self) -> dict:
         with urllib.request.urlopen(f"{self.base_url}/clock", timeout=3) as reply:
@@ -61,6 +63,16 @@ class Controller:
         write_command(self.control_dir, LINK_FILE, {"id": stamp, "action": "none"})
         write_command(self.control_dir, INTRUDER_FILE, {"id": stamp, "action": "none"})
 
+    def power(self, slug: str, on: bool) -> list[str]:
+        """Switch one sensor on or off.  It is a demo control, not an attack, so Stop does not change it."""
+        if slug not in BY_SLUG:
+            raise KeyError("unknown sensor")
+        with self._lock:
+            (self.power_off.discard if on else self.power_off.add)(slug)
+            write_command(self.control_dir, POWER_FILE, {"id": time.time_ns(), "off": sorted(self.power_off)})
+            self._log({"event": "switch on" if on else "switch off", "target": slug})
+            return sorted(self.power_off)
+
     def read(self, path: str) -> dict:
         with urllib.request.urlopen(f"{self.base_url}{path}", timeout=3) as reply:
             return json.load(reply)
@@ -70,8 +82,8 @@ class Controller:
         if slug not in BY_SLUG:
             raise KeyError("unknown sensor")
         state = self.read("/api/state")
-        keep = ("run", "clock", "stations", "ledger", "records", "links", "assessments", "neighbours", "events")
-        return {"active": self.active, "state": {key: state.get(key) for key in keep},
+        keep = ("run", "clock", "stations", "ledger", "records", "links", "assessments", "neighbours", "events", "heartbeats")
+        return {"active": self.active, "power_off": sorted(self.power_off), "state": {key: state.get(key) for key in keep},
                 "curves": self.read(f"/api/curves/{slug}?after={after_curves}"),
                 "farm": self.read(f"/api/farm/{slug}?after={after_farm}")}
 
@@ -120,11 +132,22 @@ class Controller:
 
     def reset(self) -> dict:
         self.stop()
+        for slug in list(self.power_off):       # a reset starts with every sensor switched on
+            self.power(slug, True)
         request = urllib.request.Request(f"{self.base_url}/control/reset", data=b"{}", method="POST",
                                          headers={"Content-Type": "application/json", "X-Control-Token": self.token})
         with urllib.request.urlopen(request, timeout=30) as reply:
             result = json.load(reply)
         self._log({"event": "reset", "run": result.get("run")})
+        return result
+
+    def pause(self, paused: bool) -> dict:
+        request = urllib.request.Request(f"{self.base_url}/control/pause", data=json.dumps({"paused": paused}).encode(),
+                                         method="POST",
+                                         headers={"Content-Type": "application/json", "X-Control-Token": self.token})
+        with urllib.request.urlopen(request, timeout=5) as reply:
+            result = json.load(reply)
+        self._log({"event": "pause" if result.get("paused") else "resume", "clock_day": result.get("day")})
         return result
 
     def truth(self) -> list[dict]:
@@ -181,7 +204,8 @@ def create_app(controller: Controller | None = None, password: str | None = None
             live = {}
         presets = [{k: p.get(k) for k in ("id", "position", "target", "title", "detail", "expect")} for p in PRESETS]
         names = {s.slug: s.name for s in STATIONS}
-        return {"clock": clock, "active": controller.active, "presets": presets, "stations": names, "live": live}
+        return {"clock": clock, "active": controller.active, "presets": presets, "stations": names, "live": live,
+                "power_off": sorted(controller.power_off)}
 
     @app.post("/api/launch")
     def launch(body: dict):
@@ -199,6 +223,20 @@ def create_app(controller: Controller | None = None, password: str | None = None
     def stop():
         controller.stop()
         return {"active": None}
+
+    @app.post("/api/power")
+    def power(body: dict):
+        try:
+            return {"power_off": controller.power(str(body.get("station")), bool(body.get("on", True)))}
+        except KeyError:
+            return JSONResponse({"error": "unknown sensor"}, status_code=404)
+
+    @app.post("/api/pause")
+    def pause(body: dict):
+        try:
+            return controller.pause(bool(body.get("paused", True)))
+        except (OSError, TimeoutError, ValueError):
+            return JSONResponse({"error": "the base station cannot be reached"}, status_code=502)
 
     @app.post("/api/reset")
     def reset():

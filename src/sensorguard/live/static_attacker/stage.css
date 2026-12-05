@@ -64,6 +64,18 @@ button:disabled { opacity: .55; cursor: wait; }
 .orange .dot { background: var(--orange); }
 .red .dot { background: var(--red); }
 
+.power-toggle {
+  min-height: 2.1em;
+  padding: .2em .6em;
+  border: 2px solid var(--green);
+  border-radius: 6px;
+  background: var(--surface);
+  color: #176b3b;
+  font-size: .88em;
+  font-weight: 800;
+}
+.power-toggle.off { border-color: var(--gray); background: var(--gray); color: #fff; }
+
 .attacks { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; }
 .attacks button {
   width: 100%;
@@ -84,7 +96,8 @@ button:disabled { opacity: .55; cursor: wait; }
 .running { margin: 0; padding: .4em .6em; border-radius: 6px; background: var(--surface); color: var(--muted); font-size: .88em; font-weight: 700; }
 .running.on { background: var(--red); color: #fff; }
 .message { min-height: 1.1em; margin: 0; color: var(--red); font-size: .8em; font-weight: 700; }
-.controls { display: grid; grid-template-columns: 1fr 1fr; gap: .4em; }
+.controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4em; }
+.controls button.paused { background: var(--dark-red); color: #fff; }
 .controls button { min-height: 2.2em; border: 2px solid var(--dark-red); border-radius: 6px; background: var(--surface); color: var(--dark-red); font-weight: 800; }
 
 .topline { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; }
@@ -97,6 +110,7 @@ button:disabled { opacity: .55; cursor: wait; }
 .tile { padding: .35em .55em; border: 1px solid var(--line); border-top: .35em solid var(--gray); border-radius: 6px; background: var(--surface); }
 .tile b { display: block; overflow: hidden; font-size: .95em; text-overflow: ellipsis; white-space: nowrap; }
 .tile span { display: block; color: var(--muted); font-size: .8em; font-weight: 700; white-space: nowrap; }
+.tile small.beats { display: block; color: var(--muted); font-size: .7em; font-variant-numeric: tabular-nums; }
 .tile.green { border-top-color: var(--green); }
 .tile.green span { color: #176b3b; }
 .tile.orange { border-top-color: var(--orange); background: #fff6e8; }

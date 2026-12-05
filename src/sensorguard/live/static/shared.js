@@ -25,6 +25,33 @@ window.SG = {
     return element;
   },
 
+  // Counts a number up (or down) to its new value, like a real console. Reduced motion: jump straight there.
+  countTo(element, target, format = (v) => Math.round(v).toLocaleString("en-US")) {
+    const from = Number(element.dataset.value ?? target);
+    element.dataset.value = target;
+    if (element._tween) cancelAnimationFrame(element._tween);
+    if (SG.reduced || document.hidden || from === target) {
+      element.textContent = format(target);
+      return;
+    }
+    const began = performance.now();
+    const step = (now) => {
+      const t = Math.min((now - began) / 600, 1);
+      const eased = 1 - (1 - t) ** 3;
+      element.textContent = format(from + (target - from) * eased);
+      element._tween = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    element._tween = requestAnimationFrame(step);
+  },
+
+  // Replays a one-shot CSS animation class on an element.
+  flash(element, className) {
+    if (!element || SG.reduced) return;
+    element.classList.remove(className);
+    void element.offsetWidth;
+    element.classList.add(className);
+  },
+
   nameOf(slug) {
     return SG.names.get(slug) || slug || "Unknown sensor";
   },
