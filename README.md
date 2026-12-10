@@ -12,7 +12,7 @@ SensorGuard keeps a falsified reading from silently driving a decision:
 
 It runs on any station series plus its coordinates (the jury's hidden site included), from a [graphical control room](#3-the-control-room-gui) or [the command line](#4-file-mode-from-the-command-line).
 
-![One attack followed through the defence](docs/images/defence.png)
+![One attack followed through the defence](images/defence.png)
 
 *A drift to +15 % on solar radiation at Kansas from 1 May 2024 (shaded): the gap grows, CUSUM alarms, the probability rises, trust falls into quarantine and recovers after the attack. The quarantine in January, before the attack, is a false alarm on the clean data (a natural week-long humidity gap).*
 
@@ -126,7 +126,6 @@ On the dashboard, click any station to open its inspector: trust gauge, every ch
 - **Pause days** opens a **"Who caught it?"** card over the map: which layer caught the attack (provenance, NASA POWER witness, trust score), when, the response taken, the ledger proof, and what the neighbouring stations think (advisory only). It is built only from what the base station saw; the defence is never told about the attack.
 - The attacker page shows the **true time to detect** ("caught on day 2 of the attack, 1.7 s after launch"), because only the attacker knows when the attack started.
 - **Demo shortcuts:** keys **1**, **2**, **3** on the attacker page run the three rehearsed attacks (network on Rocky Ford, hacked sensor on Clay, server break-in on Ashland Bottoms). Each one stops the previous attack, lets the days run, launches, and pauses by itself as soon as the dashboard shows the catch (3 to 5 s). **P** pauses or resumes, **S** stops the attack, and any button pressed by hand cancels a running shortcut.
-- The full spoken demo script is in [docs/phase2/live-demo-script.md](docs/phase2/live-demo-script.md).
 
 ### Everyday commands
 
@@ -164,7 +163,7 @@ Optional checks, each in its own Compose project so they never touch your runnin
 
 The challenge's standard test injects three attacks into a real series. They are small on purpose: a 12 % bias is about the size of the normal difference between a point station and a 50 km reference grid, so no single day gives it away.
 
-![The three official attacks on a real station](docs/images/attacks.png)
+![The three official attacks on a real station](images/attacks.png)
 
 | Attack | What the attacker does | Why it is hard |
 |---|---|---|
@@ -207,7 +206,7 @@ A heatwave is extreme and genuine; a 12 % bias is ordinary-looking and false. So
 
 For each variable the station is compared with NASA POWER for the same place and day. The calibration learns, season by season on the training years, the normal offset between the point station and the 50 km grid cell. The **standardized residual** is the station minus the calibrated reference, divided by its usual spread.
 
-![Station against NASA POWER, and their disagreement](docs/images/witness.png)
+![Station against NASA POWER, and their disagreement](images/witness.png)
 
 In real weather the two move together and the residual wanders around zero. It does wander, by up to about ±1 σ for weeks, because a point and a 50 km cell do not see the same weather. Under attack it jumps and stays off.
 
@@ -253,13 +252,13 @@ To measure the effect where it matters, every series is turned into a farm decis
 - Attacker at the station (P1), the hardest case.
 - **756 attacked runs**: 3 sites × {step, drift, replay} × 4 variables × up and down × 3 meanings of "12 %" × several onset dates and drift lengths.
 
-An alarm only counts as a detection if it does not also occur on the same day without the attack, so chance alarms are not credited. Full method: [docs/evaluation.md](docs/evaluation.md).
+An alarm only counts as a detection if it does not also occur on the same day without the attack, so chance alarms are not credited.
 
 ### 2.1 Detection
 
-![Detection rate per attack](docs/images/detection.png)
+![Detection rate per attack](images/detection.png)
 
-- **Every seven-day replay is caught: 36 of 36, 32 on the first day, 34 by day 3 and all by day 7**, using past data only. (The Phase 1 report said "all on the first day"; that run let the replay matcher see days after the one it scored. Corrected in [docs/phase2/3.3-no-future-data.md](docs/phase2/3.3-no-future-data.md).)
+- **Every seven-day replay is caught: 36 of 36, 32 on the first day, 34 by day 3 and all by day 7**, using past data only. (The Phase 1 report said "all on the first day"; that run let the replay matcher see days after the one it scored.)
 - Detector S catches 12 % steps and drifts to 15 % in **90–94 %** of cases when the percentage is read as relative to the range, and **70–81 %** relative to the value. Steps are caught in about a week, drifts in about a month.
 - **Humidity**, the hardest variable, went from 38–50 % to **71–81 %** caught, thanks to a sharper humidity reference (section 2.5).
 - Detector S raises about **4.7 false alarms per station-year**, detector M about 1.7.
@@ -267,7 +266,7 @@ An alarm only counts as a detection if it does not also occur on the same day wi
 
 ### 2.2 What decides detection
 
-![Attack size against detection](docs/images/size.png)
+![Attack size against detection](images/size.png)
 
 Whether an attack is caught depends almost only on **its size compared with the natural disagreement between the station and the grid**. Sign and season make no difference.
 - Above about 1.5 σ (temperature and solar, read as value or range), attacks are almost always caught.
@@ -276,15 +275,15 @@ Whether an attack is caught depends almost only on **its size compared with the 
 
 ### 2.3 The probability means what it says
 
-![Calibration of the compromise probability](docs/images/calibration.png)
+![Calibration of the compromise probability](images/calibration.png)
 
 The probability was tested on stations the fusion model never saw (leave one site out). Of the days scored 0.3, 30 % were attacked; of the days scored 0.9–1.0, 95 % were. Per-day ROC-AUC 0.728, Brier score 0.131 against 0.162 for always guessing the base rate.
 
 ### 2.4 Decisions with and without the defence
 
-![Wrong-decision days with and without the defence](docs/images/decisions.png)
+![Wrong-decision days with and without the defence](images/decisions.png)
 
-*Figure from the Phase 1 run (tag `phase1-final`). The table below is the current run: past data only, with the replay response of [docs/phase2/7.7-replay-response.md](docs/phase2/7.7-replay-response.md).*
+*Figure from the Phase 1 run (tag `phase1-final`). The table below is the current run: past data only, with the replay response (once a replay is confirmed, later decisions use the reference).*
 
 | Attack | Runs | Wrong-decision days, no defence | With SensorGuard |
 |---|---|---|---|
@@ -308,7 +307,6 @@ Three improvements, each tested before it was adopted:
 | **Detector M tuned without 2024**: model chosen on attacks injected into 2023, thresholds from leave-one-year-out scores | its thresholds and model had been chosen on the test year, so its numbers were inflated | honest numbers; false alarms on 2024 on target (1.1 %, 1.6 %, 0 % of days) |
 | **Month-long gap features** in the fusion (7- and 30-day mean residual, scaled by each station's own training level) | a drift is invisible day by day but clear as a monthly average | per-day ROC-AUC 0.700 → **0.728** (together with the humidity reference) |
 
-Full method and tables: [docs/trust-and-response.md](docs/trust-and-response.md).
 
 ### 2.6 Efficiency and security overhead
 
@@ -326,7 +324,7 @@ Measured on a laptop CPU (`results/eval/report/overhead.csv`). No GPU and no spe
 
 ### 2.7 The live system (Phase 2)
 
-Every stage was checked on real containers, in a separate Compose project so the demo is never touched. The work log, one document per step, is in [docs/phase2/](docs/phase2/README.md).
+Every stage was checked on real containers, in a separate Compose project so the demo is never touched.
 
 | Check | What it proves | Result |
 |---|---|---|
@@ -339,7 +337,7 @@ Every stage was checked on real containers, in a separate Compose project so the
 | "Who caught it?" card | Browser checks on the three attacks | 15 / 15 |
 | Demo shortcuts | Each pauses by itself 3.4–4.5 s after the click | 8 / 8 |
 
-**Why the neighbours stay advisory.** Letting neighbours change trust cut false red days on clean 2024 data (16.6 → 0.8 per station) but raised clean days not green from 28.8 to 35.6 per station, which broke a criterion fixed before the test. They raise a question; NASA POWER, which no field attacker can reach, decides ([docs/phase2/4.4-measure-the-gain.md](docs/phase2/4.4-measure-the-gain.md)).
+**Why the neighbours stay advisory.** Letting neighbours change trust cut false red days on clean 2024 data (16.6 → 0.8 per station) but raised clean days not green from 28.8 to 35.6 per station, which broke a criterion fixed before the test. They raise a question; NASA POWER, which no field attacker can reach, decides.
 
 ---
 
@@ -355,7 +353,7 @@ One window to run and inspect everything. It has four tabs.
 
 ### 3.1 Assess data: run the defence on any file
 
-![Assess data: summary page](docs/images/gui_assess_summary.png)
+![Assess data: summary page](images/gui_assess_summary.png)
 
 1. **Station data.** Click *Open a CSV / Excel file…*, or pick one of the three development sites from the list.
 2. **Columns.** They are recognised automatically: `temp_c`, `T2M`, `Temperature`, `RH2M`, `humidity`, `Rain`, `ALLSKY_SFC_SW_DWN`… Check them in the drop-down lists; set a variable to *(none)* if the file does not have it.
@@ -375,7 +373,7 @@ One window to run and inspect everything. It has four tabs.
 
 *Export the results…* writes all of it as CSV files.
 
-![Assess data: detectors page](docs/images/gui_assess_detectors.png)
+![Assess data: detectors page](images/gui_assess_detectors.png)
 
 ### 3.2 Simulate attack: see the defence react
 
@@ -383,13 +381,13 @@ Choose a development site, an attack (step, drift or replay), its size, what "12
 
 Below: a 7-day replay at AZMET on 10 July (copied from 28 days earlier). The probability spikes, the station is de-weighted two days later and quarantined two days after that, and it is released once it agrees with NASA POWER again.
 
-![Simulate attack: trust page](docs/images/gui_simulate_trust.png)
+![Simulate attack: trust page](images/gui_simulate_trust.png)
 
 ### 3.3 Experiments and Configs & docs
 
 **Experiments** runs the tests and the full evaluations with a live log, and shows their result tables. **Configs & docs** shows every setting (`config/*.yaml`) and every document, and opens them in your editor.
 
-![Experiments tab](docs/images/gui_experiments.png)
+![Experiments tab](images/gui_experiments.png)
 
 ---
 
@@ -511,29 +509,14 @@ python -m venv .venv
 ├── results/
 │   ├── eval/                 standard scenario and trust results (summary.md in each)
 │   └── models*/              calibration, residuals, saved detector M and fusion model
-└── docs/                   the documentation (start at docs/README.md); docs/images: the figures above
-    ├── phase2/               Phase 2 work log, one document per step, and the live demo script
-    └── demo-guide/           source of the live demo presenter guide (PDF in docs/)
+└── images/                 the figures of this README
 ```
 
 ---
 
 ## 7. Documentation
 
-| Document | What it covers |
-|---|---|
-| [docs/README.md](docs/README.md) | index of everything |
-| [docs/00-challenge-brief.md](docs/00-challenge-brief.md) · [01-phase1-requirements.md](docs/01-phase1-requirements.md) | the challenge and what Phase 1 requires |
-| [docs/02-architecture.md](docs/02-architecture.md) | architecture, trust anchor, record format |
-| [docs/03-threat-model.md](docs/03-threat-model.md) | assets, attacker positions, attacks, controls, residual risk |
-| [docs/datasets.md](docs/datasets.md) | the stations and NASA POWER: sources, cleaning, checksums |
-| [docs/official-attacks.md](docs/official-attacks.md) · [trust-module.md](docs/trust-module.md) | the three attacks; layer 1 |
-| [docs/preparation.md](docs/preparation.md) · [detector_s.md](docs/detector_s.md) · [detector_s-fixes.md](docs/detector_s-fixes.md) · [detector_m.md](docs/detector_m.md) | calibration, residuals and the two detectors |
-| [docs/evaluation.md](docs/evaluation.md) | **standard-scenario method and results** |
-| [docs/trust-and-response.md](docs/trust-and-response.md) | **probability, trust, responses, decisions with and without the defence** |
-| [docs/phase2/README.md](docs/phase2/README.md) | **Phase 2 work log**: the live network, step by step, with every check |
-| [docs/phase2/live-demo-script.md](docs/phase2/live-demo-script.md) · [docs/live-demo-presenter-guide.pdf](docs/live-demo-presenter-guide.pdf) | the live demo: what to click and what to say |
-| [docs/SensorGuard-explique-derja.pdf](docs/SensorGuard-explique-derja.pdf) | the whole project explained in Tunisian Derja (Latin letters) |
+This README is the public description of the project: how it works, every result and how to reproduce it. The code is documented in place (module docstrings and `config/*.yaml` comments).
 
 ---
 

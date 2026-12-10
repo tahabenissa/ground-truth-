@@ -42,3 +42,6 @@ results/pipeline_runs/
 results/attacks/
 results/eval/quick/
 results/eval/trust_quick/
+
+# Private design notes, work logs and presenter material: kept on this computer, never pushed
+docs/

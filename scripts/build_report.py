@@ -6,7 +6,7 @@ Every number and figure is read from the saved results:
     results/eval/standard   (scripts/run_all.py)
     results/eval/trust      (scripts/run_trust.py)
     results/eval/report     (scripts/report_metrics.py)
-plus the README figures (docs/images, scripts/make_readme_figures.py).
+plus the README figures (images/, scripts/make_readme_figures.py).
 
 The PDF is printed by Microsoft Edge in headless mode, then its metadata is
 reset to the title only (Phase 1 is anonymous).
@@ -333,7 +333,7 @@ def build(cfg) -> str:
     f_extreme = fig_extreme(clean)
     f_roc, f_abl = fig_roc(), fig_ablation()
     f_lat, f_stealth, f_slow, f_pert = fig_latency(), fig_stealth(), fig_slow_drift(), fig_perturbed()
-    img = lambda n: f"../docs/images/{n}"  # noqa: E731
+    img = lambda n: f"../images/{n}"  # noqa: E731
 
     def rate(det, attack, rel):
         r = std_att[(std_att.detector == det) & (std_att.attack == attack) & (std_att.relative_to == rel)].iloc[0]
