@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>SensorGuard: el projet kamel, b derja</title>
+<style>
+@page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+:root { --ink: #16222b; --muted: #55636c; --line: #dfe5e8; --brand: #0f6e8c; --good: #1f8a4c; --warn: #c77700; --bad: #d6127e; --soft: #f4f7f8; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); font-family: "Segoe UI", system-ui, sans-serif; font-size: 10.4pt; line-height: 1.45; }
+h1 { font-size: 30pt; margin: 0 0 6pt; letter-spacing: -.5pt; }
+h2 { font-size: 17pt; margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 2.5pt solid var(--brand); color: var(--ink); break-after: avoid; }
+h2 small { font-size: 10pt; color: var(--muted); font-weight: 600; margin-left: 6pt; }
+h3 { font-size: 12.5pt; margin: 12pt 0 4pt; color: var(--brand); break-after: avoid; }
+p { margin: 4pt 0 6pt; }
+section { break-before: page; }
+section.first { break-before: auto; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 8pt; font-size: 9.4pt; break-inside: avoid; }
+th, td { border: .6pt solid var(--line); padding: 4pt 6pt; text-align: left; vertical-align: top; }
+th { background: var(--soft); font-weight: 700; }
+figure { margin: 8pt 0; text-align: center; break-inside: avoid; }
+figure img { max-width: 100%; border: .6pt solid var(--line); border-radius: 4pt; }
+figcaption { font-size: 8.8pt; color: var(--muted); margin-top: 3pt; text-align: left; }
+.box { border-left: 4pt solid var(--brand); background: var(--soft); padding: 6pt 10pt; margin: 8pt 0; border-radius: 3pt; break-inside: avoid; }
+.box.good { border-color: var(--good); background: #eef7f1; }
+.box.warn { border-color: var(--warn); background: #fff6e8; }
+.box.bad { border-color: var(--bad); background: #fdeef5; }
+.box b.t { display: block; margin-bottom: 2pt; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6pt; margin: 8pt 0; }
+.kpi { border: .6pt solid var(--line); border-radius: 5pt; padding: 6pt 8pt; background: #fff; }
+.kpi b { display: block; font-size: 17pt; color: var(--brand); line-height: 1.1; }
+.kpi span { font-size: 8.6pt; color: var(--muted); }
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 4pt; margin: 8pt 0; font-size: 8.6pt; break-inside: avoid; }
+.flow div { flex: 1 1 0; min-width: 70pt; padding: 5pt 6pt; border: 1pt solid var(--brand); border-radius: 4pt; background: #fff; text-align: center; position: relative; }
+.flow div b { display: block; font-size: 9pt; color: var(--brand); }
+.flow div.l1 { border-color: var(--bad); } .flow div.l1 b { color: var(--bad); }
+.flow div.l3 { border-color: var(--good); } .flow div.l3 b { color: var(--good); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+.mono { font-family: Consolas, monospace; font-size: 9pt; background: var(--soft); padding: 1pt 4pt; border-radius: 2pt; }
+.formula { font-family: Consolas, monospace; background: var(--soft); padding: 6pt 10pt; border-radius: 4pt; margin: 6pt 0; font-size: 9.6pt; break-inside: avoid; }
+.cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
+.cover .tag { color: var(--brand); font-weight: 800; letter-spacing: 1.5pt; font-size: 10pt; }
+.cover p.sub { font-size: 15pt; color: var(--muted); margin: 0 0 18pt; }
+.toc { columns: 2; font-size: 10pt; margin-top: 10pt; }
+.toc li { margin: 2pt 0; }
+.yes { color: var(--good); font-weight: 700; } .no { color: var(--bad); font-weight: 700; } .mid { color: var(--warn); font-weight: 700; }
+ul { margin: 4pt 0 6pt; padding-left: 16pt; } li { margin: 2pt 0; }
+.small { font-size: 8.8pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ======================================================== cover -->
+<section class="first cover">
+  <div class="tag">TSYP14 · GROUND TRUTH UNDER ATTACK · TRACK 2 · FALSE DATA INJECTION</div>
+  <h1>SensorGuard</h1>
+  <p class="sub">El projet kamel, mfasser b derja: chnowa 3malna, kifech yekhdem, 3lech khtarna kol 7aja, w chnowa el résultats.</p>
+  <div class="kpis">
+    <div class="kpi"><b>3</b><span>layers: provenance, witness, trust</span></div>
+    <div class="kpi"><b>36/36</b><span>replays detectés (lkol, fi a9al men 7 jours)</span></div>
+    <div class="kpi"><b>90–94 %</b><span>steps w drifts detectés (12 % mel range)</span></div>
+    <div class="kpi"><b>7.1 → 4.8 %</b><span>jours b décision ghalta mta3 el fella7</span></div>
+  </div>
+  <ol class="toc">
+    <li>El mochkla: 3lech el projet hedha</li>
+    <li>Win yo93ed el attacker (P1, P2, P3)</li>
+    <li>El fekra el kbira</li>
+    <li>L'architecture kamla</li>
+    <li>Layer 1: el cryptographie</li>
+    <li>Signal processing: el witness NASA POWER</li>
+    <li>El "physical catches": chnowa 3anna w chnowa le</li>
+    <li>Detector S: el 4 detectors</li>
+    <li>Detector M: chnowa, w 3lech mouch live</li>
+    <li>Fusion: probabilité wa7da</li>
+    <li>Trust score w el 4 réponses</li>
+    <li>El décision mta3 el fella7</li>
+    <li>El jiran (neighbours) w el rain check</li>
+    <li>El résultats lkol</li>
+    <li>Phase 2: el système live</li>
+    <li>3lech el solution mte3na a9wa</li>
+    <li>El limites, b sra7a</li>
+    <li>Glossaire</li>
+  </ol>
+  <p class="small" style="margin-top:14pt">Kol ar9am fi hedha el document jayin men el fichiers mta3 el projet (README, docs/, docs/phase2/, results/). Ki fama 7aja ma tsana3etch, n9oulouha b sra7a.</p>
+</section>
+
+<!-- ======================================================== 1 -->
+<section>
+<h2>1 · El mochkla <small>3lech el projet hedha</small></h2>
+<p>Stations météo fel 7a9el (température, humidité, ri7, chams, mtar) yab3thou data kol nhar. El data hedhi tetsta3mel bech te5ou <b>décisions</b>: nas9iw walla le, fama sécheresse walla le, assurance tkhalles walla le.</p>
+<p>El challenge y9oul: <b>data tban normale, ama tnajem tkoun ghalta</b>. W el khtar el kbir: el panne "silencieuse". El pipeline yekhdem 3adi, w data mdallsa touss lel analyste bla ma 7ad yfi9.</p>
+
+<h3>El 3 attaques officielles (standard test)</h3>
+<figure><img src="img/attacks.png" style="max-height:62mm"><figcaption>El 3 attaques 3la station 7a9i9iya.</figcaption></figure>
+<table>
+<tr><th>Attaque</th><th>Chnowa ya3mel el attacker</th><th>3lech s3iba</th></tr>
+<tr><td><b>Step bias</b></td><td>Men nhar mo3ayen, yzid (walla yna99es) <b>12 %</b> 3la kol valeur</td><td>Kol nhar wa7dou yban météo normal</td></tr>
+<tr><td><b>Gradual drift</b></td><td>El décalage ykber chwaya b chwaya men 0 7atta <b>15 %</b> fi 30–90 jours</td><td>Yban kima capteur 9dim walla fatra s5ouna</td></tr>
+<tr><td><b>Replay</b></td><td>Yab3ath <b>7 jours</b> 9dom mta3 nafs el station mara o5ra</td><td>Kol valeur 7a9i9iya! Ghir el date heya elli kdheba</td></tr>
+</table>
+<div class="box"><b class="t">"12 % men chnowa?"</b>El organisateurs ma 9alouch 12 % men chnowa. Donc 3malna kol attaque b 3 ma3ani: 12 % <b>mel valeur</b>, <b>mel range</b> mta3 el variable, w <b>mel écart-type</b>. Hakka ma nghoch3ouch rou7na b ma3na wa7ed sahel.</div>
+<div class="box warn"><b class="t">3lech 12 % s3iba?</b>12 % 9rib men el far9 el tabi3i bin station (point) w grille mta3 50 km. Ya3ni nhar wa7ed wa7dou ma yfadh7ouch. Lezem nchoufou 3al mouda.</div>
+</section>
+
+<!-- ======================================================== 2 -->
+<section>
+<h2>2 · Win yo93ed el attacker <small>P1, P2, P3</small></h2>
+<table>
+<tr><th>Position</th><th>El attacker</th><th>3andou el clé?</th><th>Chkoun ychedou 3andna</th></tr>
+<tr><td><b>P2</b> · 3al réseau</td><td>Man-in-the-middle bin el capteur w el serveur</td><td class="no">Le</td><td><b>Layer 1:</b> el signature tetkasser, w el sequence number yched el replay</td></tr>
+<tr><td><b>P3</b> · fel serveur</td><td>Yod5ol lel base de données w ybaddel data deja m5azna</td><td class="no">Le</td><td><b>Layer 1:</b> el ledger (hash chain) yetkasser w y9oul ama entrée tbadlet</td></tr>
+<tr><td><b>P1</b> · fel capteur</td><td>Hacka el capteur walla serka el clé mte3ou</td><td class="yes">Ey</td><td><b>Layers 2 w 3:</b> el signature s7i7a, donc ma ychedouch ken el <b>contenu</b>: nchoufou wach el station mazelet metfe9a m3a témoin indépendant</td></tr>
+</table>
+<div class="box bad"><b class="t">El 7aja el ahem fel projet lkol</b><b>Integrity ≠ truth.</b> Signature t9ollek <i>chkoun</i> b3ath el data, ama ma t9ollekch elli el data <i>s7i7a</i>. Capteur mhacki ysigni kdheb mte3ou b clé s7i7a. Hedha P1, el cas el as3ab, w hedha elli el jury bech yjarbou.</div>
+</section>
+
+<!-- ======================================================== 3 -->
+<section>
+<h2>3 · El fekra el kbira <small>detect disagreement, not extremes</small></h2>
+<p>Barcha systèmes ys2lou: "el valeur hedhi ghariba?" (ya3ni tres s5ouna, tres barda). Hedha ghalet:</p>
+<ul>
+<li><b>Canicule</b> = valeur extrême, ama <b>7a9i9iya</b>. Ma lezemch nchedouha.</li>
+<li><b>Bias 12 %</b> = valeur tban 3adiya, ama <b>kdheba</b>. Lezem nchedouha.</li>
+</ul>
+<p>Donc SensorGuard ma ys2elch "wach ghariba?", ys2el: <b>"wach el station mazelet metfe9a m3a témoin indépendant?"</b></p>
+<h3>El témoin: NASA POWER</h3>
+<p>NASA POWER y3ti météo kol nhar l ay blasa fel dénia (data satellite + modèles), 3la grille ta9riban 50 km. El attacker elli fel 7a9el <b>ma ynajemch ybaddlou</b>. Kol nhar n9arnou el station b NASA lel blasa w lel nhar nafsou.</p>
+<figure><img src="img/witness.png" style="max-height:70mm"><figcaption>Fou9: el station w NASA POWER yemchiw m3a b3adhhom. Louta: el désaccord (residual). Fel météo el 7a9i9iya y9a3ed 7add el 0; ki fama attaque yatla3 w y9a3ed lfou9.</figcaption></figure>
+<div class="box good"><b class="t">3lech hedhi a9wa fekra?</b>Ki tji canicule, el station w NASA yatl3ou m3a b3adhhom, donc el far9 y9a3ed sghir: <b>ma fama 7ad yetchad bel ghalet</b>. Ama ki el attacker yzid 12 %, el station wa7dha tatla3 w NASA le: el far9 yatla3 w <b>y9a3ed</b>.</div>
+</section>
+
+<!-- ======================================================== 4 -->
+<section>
+<h2>4 · L'architecture kamla</h2>
+<div class="flow">
+  <div class="l1"><b>Capteur</b>ya9ra w ysigni (Ed25519)</div>
+  <div class="l1"><b>Réseau</b>link proxy (hna P2)</div>
+  <div class="l1"><b>Verify</b>signature, sequence, chain</div>
+  <div class="l1"><b>Ledger</b>SQLite + SHA-256 chain (hna P3)</div>
+</div>
+<div class="flow">
+  <div><b>Calibration</b>vs NASA POWER, par saison</div>
+  <div><b>Residuals</b>far9 standardisé</div>
+  <div><b>Detector S</b>CUSUM, trend, Mahalanobis, replay</div>
+  <div><b>Fusion</b>logistic regression → probabilité</div>
+</div>
+<div class="flow">
+  <div class="l3"><b>Trust score</b>yahbet fissa3, yarja3 b chwaya</div>
+  <div class="l3"><b>Réponses</b>de-weight, verify, quarantine, alert</div>
+  <div class="l3"><b>Décision</b>water balance 30 jours</div>
+  <div class="l3"><b>Dashboard</b>live, kol station, kol sbab</div>
+</div>
+<p class="small">A7mar = Layer 1 (provenance). Azra9 = Layer 2 (witness w detectors). A5dhar = Layer 3 (trust w réponses).</p>
+<h3>3lech hakka, mouch modèle IA kbir wa7ed?</h3>
+<ul>
+<li><b>El site mta3 el test final mestour.</b> Modèle mdarreb 3al attaques mte3na ynajem yet3allem <i>el attaques mte3na</i> mouch el attaques lkol.</li>
+<li><b>Fel 7a9i9a</b>, el réseaux 3andhom snin data nadhifa w ta9riban <b>7atta attaque labellée</b>.</li>
+<li>El jury w el opérateur lezem yefhmou <b>3lech</b> station tblokat. Kol 7aja 3andna tetfasser.</li>
+<li>Lezem yemchi 3la <b>laptop 3adi, CPU</b>, bla GPU (el challenge y9oul local execution valide).</li>
+</ul>
+<h3>El technologies</h3>
+<table>
+<tr><th>Partie</th><th>Technologie</th></tr>
+<tr><td>Langage</td><td>Python 3.12, package <span class="mono">sensorguard</span>, 305 tests pytest</td></tr>
+<tr><td>Calcul</td><td>numpy, pandas, scipy, scikit-learn, PyOD (LOF)</td></tr>
+<tr><td>Crypto</td><td><span class="mono">cryptography</span> (Ed25519), hashlib (SHA-256)</td></tr>
+<tr><td>Serveur live</td><td>FastAPI + uvicorn, SQLite, Server-Sent Events</td></tr>
+<tr><td>Réseau live</td><td>Docker Compose: 9 containers, 2 réseaux séparés</td></tr>
+<tr><td>Interfaces</td><td>Dashboard web (JS/HTML/CSS), console attaquant, GUIs Tkinter</td></tr>
+<tr><td>Data</td><td>NASA POWER Daily API, stations AZMET (Arizona), FAWN (Floride), Kansas Mesonet</td></tr>
+</table>
+</section>
+
+<!-- ======================================================== 5 -->
+<section>
+<h2>5 · Layer 1: el cryptographie <small>provenance</small></h2>
+<table>
+<tr><th>Mécanisme</th><th>Chnowa ya3mel</th><th>3lech</th></tr>
+<tr><td><b>Signature Ed25519</b> (clé l kol capteur)</td><td>Kol mesure tetsigna 9bal ma to5roj</td><td>Tbaddel bit wa7ed → el signature tetkasser. Sghira, fissa3, standard</td></tr>
+<tr><td><b>Sequence number</b></td><td>Kol paquet 3andou numéro ytla3</td><td>Paquet 9dim yetb3ath mara o5ra → numéro sghir barcha → rejeté</td></tr>
+<tr><td><b>Hash chain</b> bin les records</td><td>Kol record marbout bel elli 9balou</td><td>Ken records dhay3ou fel thnia, el chain twarri el "trou"</td></tr>
+<tr><td><b>Ledger SHA-256</b></td><td>Kol data m5azna mchaynée, w tet3awed tetverifa kol 3 secondes</td><td>Ken 7ad baddel valeur ba3d el stockage, el chain tetkasser w t9oul <b>ama entrée</b> exactement</td></tr>
+<tr><td><b>Heartbeat signé</b> kol seconde + goodbye signé</td><td>Na3rfou el station 7ayya walla le</td><td>Capteur msakker (goodbye) ≠ capteur ma9tou3 (silence 3 secondes)</td></tr>
+</table>
+<h3>El ar9am (mesurés)</h3>
+<table>
+<tr><th>Quantité</th><th>Valeur</th></tr>
+<tr><td>Taille mta3 record kamel</td><td>139 bytes (21 payload + 118 header w signature)</td></tr>
+<tr><td>Signer record wa7ed (capteur)</td><td>62.4 µs</td></tr>
+<tr><td>Vérifier record (signature, certificat, sequence, chain)</td><td>150.5 µs</td></tr>
+<tr><td>Ajouter record lel ledger</td><td>2.4 µs</td></tr>
+</table>
+<h3>El test: chkoun ychedou layer 1?</h3>
+<table>
+<tr><th>Attaque</th><th>Position</th><th>Jours attaqués</th><th>Rejetés par layer 1</th><th>Ledger</th></tr>
+<tr><td>Step 12 % température</td><td>P2 réseau</td><td>60</td><td class="yes">60 / 60 (forged)</td><td>intact</td></tr>
+<tr><td>Replay 7 jours</td><td>P2 réseau</td><td>7</td><td class="yes">7 / 7 (replay)</td><td>intact</td></tr>
+<tr><td>Step 12 %</td><td>P3 serveur</td><td>60</td><td>0</td><td class="yes">tkasser, y9oul el date</td></tr>
+<tr><td>Step 12 %</td><td>P1 capteur</td><td>60</td><td class="no">0: signature s7i7a</td><td>intact</td></tr>
+</table>
+<div class="box"><b class="t">El conclusion</b>Layer 1 ychedd P2 w P3 100 %. Ama P1 y3addi lkol, 5ater el capteur bidou ysigni. Donc lezemna layers 2 w 3.</div>
+</section>
+
+<!-- ======================================================== 6 -->
+<section>
+<h2>6 · Signal processing <small>nbadlou el mesures l "désaccord"</small></h2>
+<h3>1) Calibration m3a NASA POWER</h3>
+<p>Station = point. NASA = carré 50 km. Tabi3i ykoun fama far9 (el station a3la, m7amia, 9rib lel b7ar...). El far9 hedha <b>mouch attaque</b>. Donc lkol variable w lkol <b>saison</b>, net3almou 3la snin nadhifa (2021–2023):</p>
+<ul>
+<li><b>el décalage el 3adi</b> (offset): mediane mta3 el far9;</li>
+<li><b>el spread el 3adi</b>: MAD (median absolute deviation).</li>
+</ul>
+<p><b>3lech median w MAD mouch moyenne?</b> 5ater robustes: ken attaque m5abya fel snin mta3 el training, ma tnajemch t3awej el calibration barcha.</p>
+<h3>2) El humidité: Ridge regression</h3>
+<p>El humidité mta3 NASA ma tetba3ch el station mli7 (corrélation 0.76–0.90, w el température 0.99). Donc el attaques 3al humidité kenou yetkhabbaw fel bruit. El 7al: <b>Ridge regression</b> tprédi humidité el station men humidité NASA, température, <b>dew point</b> (b formule Magnus, physique), mtar, ri7, chams w saison.</p>
+<div class="box good"><b class="t">El résultat</b>Attaques 3al humidité detectées: <b>38–50 % → 71–81 %</b>, w el fausses alarmes ta9riban ma tbadlouch.</div>
+<h3>3) El residual standardisé</h3>
+<div class="formula">residual = (station − NASA calibré) / spread el 3adi</div>
+<p>Fel météo el 7a9i9iya ykoun 7add el 0 (ynajem ytmachna ±1σ asabi3, 5ater point w carré ma ychoufouch nafs el météo). Ki fama attaque y9afez w y9a3ed b3id.</p>
+<h3>4) Règles nadhafa</h3>
+<ul>
+<li><b>Les trous ma net3abbewhomch</b> (no interpolation): valeur m3abba tban bidha kima injection na3ma.</li>
+<li><b>El mtar ma netfarjouch fih bel detectors</b>: 40–70 % mel jours ma fihomch mtar, w el residual mte3ou ma ya3ni chay. Ken nratbouh, el detectors ywalliw 3amyin barcha wa9t. 3andou check wa7dou (section 13).</li>
+<li><b>Les thresholds</b> men budget fausses alarmes 3al snin nadhifa (ta9riban 1 % mel jours), mouch bel takhmin. Kol site ye5ou threshold 3la 9add el bruit mte3ou: mouhim 5ater el site final mestour.</li>
+</ul>
+</section>
+
+<!-- ======================================================== 7 -->
+<section>
+<h2>7 · El "physical catches" <small>chnowa 3anna w chnowa le, b sra7a</small></h2>
+<p>Fel design (doc <span class="mono">docs/04</span>, résidu R2) kenna 5aṭṭaṭna règles physiques bin el variables: "plafond solaire" (el chams ma tnajemch t3addi limite), "nhar mtar = chams 9lila w humidité 3alia", "Tmax − Tmin ykber m3a el chams", "dew point ≤ température". <b>Ama el module R2 ma tsana3ech</b>: <span class="mono">residuals/physical.py</span> w <span class="mono">qc.py</span> ghir esm fergh. Hedha el wadh3 el 7a9i9i:</p>
+<h3>Chnowa 3anna 7a9i9a w fih physique</h3>
+<table>
+<tr><th>7aja</th><th>Kifech physique</th><th>Win</th></tr>
+<tr><td><b>Limites physiques</b></td><td>Humidité bin 0 w 100 %, ri7 w mtar w chams ma ykounouch négatifs. El attaques zeda yet9assou 3la hedhi bech yab9aw "plausibles" kima attaquant dhki</td><td>pipeline, attaques live, features detector M</td></tr>
+<tr><td><b>Dew point (Magnus)</b></td><td>Formule physique bin température w humidité, testa3mlou bech nabniw témoin a7sen lel humidité</td><td>calibration (Ridge)</td></tr>
+<tr><td><b>Mahalanobis</b></td><td>Ychouf el <b>combinaison</b> mta3 el 4 variables m3a b3adhhom: ken el température tla3et w el humidité w el chams ma tba3ouhech kima el 3ada, ychedd</td><td>detector S</td></tr>
+<tr><td><b>Rain check</b></td><td>Ken el jiran el 9rab el zouz jathom ≥ 5 mm mtar, w el pluviomètre mte3na < 0.5 mm, mara thnin fi 30 jour → alarme (pluviomètre mghatti walla msakker)</td><td>live, section 13</td></tr>
+<tr><td><b>FAO-56 Penman-Monteith</b></td><td>Physique mta3 el évaporation (température, humidité, ri7, chams) bech na3rfou 9addech el ar dh yebset</td><td>décision (section 12)</td></tr>
+</table>
+<h3>3lech el témoin NASA a7sen men règles physiques kima "ma fammech mtar ki s5ouna"?</h3>
+<ul>
+<li><b>El règle hedhi ghalta fel 7a9i9a:</b> fel sayf fama orages ki ykoun s5oun. Ken nratbouha, n3amlou fausses alarmes fi nhar el mtar el 7a9i9i.</li>
+<li><b>Attaquant dhki yfoutha bsehoula</b> (évasion E3): ybaddel température + humidité + chams m3a b3adhhom, w el relations physiques yab9aw s7a7. El règles physiques ma ychoufouch chay.</li>
+<li><b>NASA POWER fih el physique deja:</b> el météo mta3 NASA lel nhar hedha physiquement cohérente. Ki n9arnou kol variable m3aha, n9arnou m3a "el physique mta3 el nhar el 7a9i9i", mouch m3a règle 3amma.</li>
+<li><b>Test el météo el extrême:</b> fi jours el canicule/extrêmes, <b>0 quarantaine</b> fel 3 sites (AZMET 44 jours, FAWN 42, Kansas 34). Ya3ni el système ma y3a9bch el météo el 7a9i9iya.</li>
+</ul>
+<div class="box warn"><b class="t">Fel Q&amp;A 9oul hakka</b>"Les règles physiques kenou fel design, ama 5tarna el témoin indépendant 5ater ychedd nafs el 7aja w ma yetfaltech ki el attaquant ybaddel barcha variables m3a b3adhhom. Les règles physiques (plafond solaire, mtar vs chams) houma prochaine étape, khassatan m3a Sentinel-2."</div>
+</section>
+
+<!-- ======================================================== 8 -->
+<section>
+<h2>8 · Detector S <small>statistique, numpy w scipy, howa elli yemchi live</small></h2>
+<p>Arba3 detectors 3al residuals. Kol wa7ed mtakhasses f no3 mel attaques. Bla machine learning, kol wa7ed yetfasser.</p>
+<table>
+<tr><th style="width:17%">Detector</th><th style="width:16%">Ychedd</th><th>Kifech yekhdem</th><th style="width:26%">3lech hedha</th></tr>
+<tr><td><b>CUSUM</b><br>"sudden shift"</td><td>Step bias</td><td>Ylemm (somme cumulée) el désaccord kol nhar, fel zouz ittijahet (fou9 w louta). 9bal, ynadhef el residual b <b>modèle AR(1)</b> ("whitening") bech ma ytkhaltch el ta3al9 mta3 el jours. Ki el somme t3addi el threshold → alarme, w yraja3 la date el bdeya</td><td>El bruit yetfaskh (+ w −). Ama 12 % dima fi nafs el ittijah: ylemm 7atta yfadh7ou</td></tr>
+<tr><td><b>Trend</b><br>"slow drift"</td><td>Drift</td><td><b>Mann-Kendall</b> (test de tendance) + <b>Sen slope</b> 3la fenêtre glissante mta3 el residuals</td><td>Drift ma ybanch nhar b nhar, ama el tendance "dima tatla3" tban</td></tr>
+<tr><td><b>Mahalanobis</b><br>"odd combination"</td><td>Nhar wa7ed ghrib</td><td>Distance mta3 el combinaison mta3 el 4 residuals 3al normal. Centre w scale robustes (median/MAD), covariance régularisée, threshold <b>chi-square</b></td><td>Ychouf el variables m3a b3adhhom, mouch kol wa7da wa7dha</td></tr>
+<tr><td><b>Replay matcher</b><br>"copied days"</td><td>Replay</td><td>Y9aren kol fenêtre 7 jours mel <b>valeurs el 5am</b> m3a kol fenêtre 9dima (décalage 1 7atta 730 jour). Copie → distance ta9riban 0</td><td>El météo el 7a9i9iya 3omrha ma t3awed semaine kamla fi 4 variables</td></tr>
+</table>
+<figure><img src="img/defence.png" style="max-height:82mm"><figcaption>Attaque wa7da fel système lkol (drift +15 % 3al chams, Kansas, men 1 mai 2024). 1: el residual yatla3. 2: CUSUM ylemm w y3ayyet (dwayer). 3: el probabilité tatla3. 4: el trust yahbet: verification request, ba3d quarantine, ba3d release ki el attaque wfet.</figcaption></figure>
+<div class="box warn"><b class="t">Correction mouhima (honnêteté)</b>Fel Phase 1 9olna "el replay yetchad fel nhar el loul". Le9ina el replay matcher kan yesta3mel jours mel moust9bal. B data mel madhi ken: <b>36/36 replays detectés, 32 fel nhar el loul, w lkol 9bal nhar 7</b>. El config taw <span class="mono">replay.causal: true</span>.</div>
+</section>
+
+<!-- ======================================================== 9 -->
+<section>
+<h2>9 · Detector M <small>learned, one-class: chnowa w 3lech mouch live</small></h2>
+<h3>Chnowa howa</h3>
+<ul>
+<li>Modèle <b>LOF (Local Outlier Factor)</b> men PyOD, m3a RobustScaler.</li>
+<li><b>One-class</b>: yet3allem ghir el "normal", 3la <b>fenêtres 30 jour nadhifa</b> (3,285 fenêtre × 142 feature). El attaques <b>3omrhom</b> ma dkhlou fel training.</li>
+<li>LOF y9aren el densité mta3 point m3a jiranou: ken point wa7dou fi blasa farigha → anormal.</li>
+</ul>
+<h3>Kifech khtarnah</h3>
+<p>Jarrabna: Isolation Forest, ECOD, COPOD, HBOS, KNN, LOF. KNN rbe7 fel loul ama rappel mte3ou dh3if. <b>LOF m3a thresholds par saison</b> 5raj el a7sen. El thresholds men scores "leave-one-year-out" (target 1 % fausses alarmes), 5ater threshold men 3am wa7ed ma yetna9alch l 3am o5ra.</p>
+<h3>3lech one-class mouch classifier?</h3>
+<p>Classifier mdarreb 3al attaques mte3na yet3allem <i>library mta3 attaques mte3na</i>. El test final fih attaque mestoura. One-class yet3allem el normal, donc ynajem ychedd 7aja 3omrou ma chafha. W zeda: fel 7a9i9a ma fammech attaques labellées.</p>
+<figure><img src="img/detection.png" style="max-height:46mm"><figcaption>Azra9 = detector S, bortgali = detector M, 3al attaques officielles (3 sites, 2024).</figcaption></figure>
+<h3>3lech M mouch fel système live?</h3>
+<table>
+<tr><th>Sbab</th><th>Tafsir</th></tr>
+<tr><td><b>Dh3if men S</b></td><td>Step (valeur): S 70 % / M 32 %. Drift (valeur): S 81 % / M 33 %. Replay: S 100 % / M 92 %. Fi kol attaque S a9wa</td></tr>
+<tr><td><b>Ma ytna9alch l site jdid</b></td><td>M mawjoud ghir lel 3 sites mta3 Phase 1. El 5 stations mta3 el démo (Kansas) mouch menhom (ken Manhattan). <b>El site mestour mta3 el jury fih nafs el mochkla</b>, donc el live yesta3mel nafs fusion "S only" elli bech testa3mlou fel test</td></tr>
+<tr><td><b>A t9al</b></td><td>Modèle M: 4.18 MiB. State mta3 S: 1.4 kB par station</td></tr>
+<tr><td><b>A9al tafsir</b></td><td>"LOF score 3ali" ma yfassarch. S y9oul "CUSUM: décalage 3la température men 3 juillet"</td></tr>
+</table>
+<div class="box"><b class="t">Ama 3lech khallinah?</b>Howa el point de comparaison "machine learning" (el challenge yotlob "AI or statistical detection" w y9aren). Fausses alarmes mte3ou a9al (1.7 par an vs 4.7 l S). W fama zeda <b>Random Forest supervisé</b> ghir kima "upper bound" bech nwarriw el écart ki el attaque jdida: mouch fel système.</div>
+</section>
+
+<!-- ======================================================== 10 -->
+<section>
+<h2>10 · Fusion <small>probabilité wa7da kol nhar</small></h2>
+<p>El detectors yetkallmou b unités mokhtalfa (somme, distance, ...). El fusion t7awwelhom <b>probabilité</b>: "9addech el nhar hedha attaqué?".</p>
+<table>
+<tr><th>Feature (9)</th><th>Ma3neha</th></tr>
+<tr><td>cusum_ratio, cusum_recent</td><td>CUSUM / threshold, w 9addech men alarme fi 30 jour</td></tr>
+<tr><td>maha_log</td><td>Mahalanobis (log)</td></tr>
+<tr><td>replay_log</td><td>9addech el semaine tchabbah semaine 9dima</td></tr>
+<tr><td>trend_ratio</td><td>Trend / threshold</td></tr>
+<tr><td>gap7, gap30</td><td>Moyenne residual 7 w 30 jour, 3la 9add el station. Drift ma ybanch nhar b nhar, ama yban fi moyenne chahria</td></tr>
+<tr><td>m_flag, m_recent</td><td>Alarmes detector M (fel live = 0)</td></tr>
+</table>
+<p><b>Modèle: logistic regression.</b> 3lech: coefficients ya9rawhom, probabilité <b>calibrée</b>, w ma t7tajch data barcha.</p>
+<p><b>Leave-one-site-out:</b> el modèle elli yscorí site, 3omrou ma chaf el site hedha. Kima el site mestour mta3 el jury.</p>
+<figure><img src="img/calibration.png" style="max-height:72mm"><figcaption>El probabilité t9oul el 7a9: mel jours elli 5dhaw 0.3, ta9riban 30 % kenou attaqués; 0.9–1.0 → 95 %.</figcaption></figure>
+<div class="kpis">
+<div class="kpi"><b>0.728</b><span>ROC-AUC par jour</span></div>
+<div class="kpi"><b>0.131</b><span>Brier score (vs 0.162 ken n9oulou dima el moyenne)</span></div>
+<div class="kpi"><b>9</b><span>features causales (nhar el yom w 9balou ken)</span></div>
+<div class="kpi"><b>756</b><span>attaques simulées lel training w el test</span></div>
+</div>
+</section>
+
+<!-- ======================================================== 11 -->
+<section>
+<h2>11 · Trust score w el 4 réponses</h2>
+<div class="formula">risk(t) = risk(t−1) + a · (p(t) − risk(t−1))&nbsp;&nbsp;&nbsp;&nbsp;trust = 1 − risk<br>a = 0.5 ki p yatla3 (yahbet fissa3) · a = 0.05 ki p yahbet (yarja3 b chwaya)</div>
+<ul>
+<li>Nhar wa7ed b p = 0.9 yhabbet el trust men 1 l 0.55.</li>
+<li>Bech yarja3 nos el trust elli dhaya3 lezem ta9riban <b>14 jour hedyin</b>.</li>
+<li><b>3lech?</b> Nhar wa7ed hedi ma ynadhefch station tchaddet; el attaquant ma ynajemch "y9ef nhar" w yarja3 trusted.</li>
+</ul>
+<h3>Les bandes (men data, mouch bel takhmin)</h3>
+<table>
+<tr><th>Bande</th><th>Limite</th><th>Fel démo</th></tr>
+<tr><td class="yes">Trusted</td><td>Normal</td><td>a5dhar</td></tr>
+<tr><td class="mid">De-weighted (suspicious)</td><td>Trust a9al men el niveau elli el jours el nadhifa ynezlou ta7tou 5 % mel wa9t</td><td>≈ 0.58, orange</td></tr>
+<tr><td class="no">Quarantined</td><td>A9al men el niveau mta3 0.5 % mel jours el nadhifa (m3a hysteresis)</td><td>≈ 0.33, magenta</td></tr>
+</table>
+<p>Ya3ni el "thaman" 3al stations el nadhifa m7added <b>9bal</b> ma nchoufou 7atta résultat attaque.</p>
+<h3>El 4 réponses (kima el track yotlob)</h3>
+<table>
+<tr><th>Réponse</th><th>Waqtech</th><th>Chnowa ysir</th></tr>
+<tr><td><b>De-weighting</b></td><td>Bande de-weighted</td><td>Valeur = w · station + (1 − w) · NASA calibré</td></tr>
+<tr><td><b>Verification request</b></td><td>De-weighted w el trust mazel yahbet</td><td>Notlbou preuve: Sentinel-2, station jara, technicien (mara kol 14 jour max)</td></tr>
+<tr><td><b>Quarantine</b></td><td>Bande quarantined</td><td>El variables el mettahma tetbaddel b NASA calibré</td></tr>
+<tr><td><b>Alert</b></td><td>Ki tod5ol quarantine</td><td>L'opérateur y5ou el sbab, el variable, el ittijah w date el bdeya</td></tr>
+</table>
+<div class="box warn"><b class="t">Dars t3allamnah</b>Fel version el oula, el quarantine kenet tbaddel <b>record kamel</b> (7atta el mtar). El résultat: décisions <b>a5yeb</b> (jours ghaltin 14 % → 33 %), 5ater el mtar mta3 NASA b3id barcha 3al point. Taw nbaddlou <b>ken el variables el mettahma</b>. W ba3d replay confirmé, el décisions elli ba3dou testa3mel el référence (replay hindsight: replay 16.9 % → 11.9 %).</div>
+</section>
+
+<!-- ======================================================== 12 -->
+<section>
+<h2>12 · El décision mta3 el fella7 <small>3lech el attaque mouhima</small></h2>
+<p>Bech nchoufou el effet fi blasa elli tehemm, kol série tetbaddel <b>décision</b>:</p>
+<ul>
+<li><b>ET0</b> (évapotranspiration) b <b>FAO-56 Penman-Monteith</b>, men température, humidité, ri7 w chams.</li>
+<li><b>Water balance 30 jour</b> = Σ (mtar − ET0).</li>
+<li>Niveau: <b>normal</b> / <b>sec</b> (nas9iw) / <b>sécheresse sévère</b> (assurance tkhalles), b percentiles 30 w 10 mta3 kol site w chhar.</li>
+</ul>
+<div class="box bad"><b class="t">3lech el attaquant ya3mel hakka?</b>+12 % 3al température walla el chams → ET0 yatla3 → el ar dh tban yebsa → ynajem yet9ayed <b>paiement assurance</b> walla ordre sa9i ghalet.</div>
+<figure><img src="img/decisions.png" style="max-height:80mm"><figcaption>Jours b décision ghalta, bla défense w b SensorGuard.</figcaption></figure>
+<table>
+<tr><th>Résultat</th><th>Valeur</th></tr>
+<tr><td>Jours b décision ghalta (attaques lkol, 3 sites, 2024)</td><td><b>7.13 % → 4.81 %</b> (version finale causale + replay hindsight)</td></tr>
+<tr><td>Clay (démo live), step +12 %</td><td>11–14 jour ghaltin bla SensorGuard → <b>0–1</b> bih (el cas el a wdha7, mouch el moyenne)</td></tr>
+<tr><td>Manhattan, step</td><td>20–26 → 9–10</td></tr>
+<tr><td>Station nadhifa</td><td>El défense baddlet max 1.1 % mel décisions</td></tr>
+<tr><td>Attaques sghar barcha (12 % mel écart-type)</td><td>El défense ma t3awenech, w tzid chwaya: n9oulouha</td></tr>
+</table>
+<p>Décision tetb3ath <b>TRUSTED</b> ken ki el station trusted 30 jour kamlin; sinon <b>DEGRADED</b> (en attente de vérification).</p>
+</section>
+
+<!-- ======================================================== 13 -->
+<section>
+<h2>13 · El jiran w el rain check <small>live, advisory ken</small></h2>
+<h3>El jiran (neighbour witness)</h3>
+<p>Fel démo 3anna 5 stations Kansas 9rab men b3adhhom (Rocky Ford 2.7 km, Ashland 10 km, Rock Springs 47 km, Clay 53 km mel Manhattan). Kol nhar: station − <b>médiane mta3 el stations el o5rin</b>, standardisé b offset w spread chahri. Ba3d CUSUM + logistic sghira. Status: <b>agree / doubt / disagree</b>. Lezem 2 voters 3al a9al, w <b>station en quarantaine ma tvotich</b>.</p>
+<div class="box"><b class="t">3lech el jiran ma ybadlouch el trust?</b>Jarrabna nkhalliwhom ybadlou el trust 3la 2024: el jours <b>a7mar</b> el ghaltin 3al stations nadhifa habtou men 16.6 l 0.8 (behi), ama el jours <b>mouch a5dhar</b> tla3ou men <b>28.8 l 35.6</b> par station. Hedha kassar critère 7aṭṭinah <b>9bal</b> el test, donc khallinahom <b>advisory</b>. Zeda: attaquant ynajem ycontroli 9addech men station w yfawwet station s7i7a; NASA le.</div>
+<p>Règle a9al: "el jiran ynajmou ken <b>ysam7ou</b> météo partagée" (≥ 3 men 4 jiran nafs el 7aja nafs el nhar): tet3adda (jours mouch a5dhar 28.8 → 17.2, a7mar 16.6 → 0, attaques detectées 68.8 → 68.3 %). <b>Mesurée ken, mouch live.</b></p>
+<h3>Rain check</h3>
+<p>Règle bla modèle: ken el zouz jiran el 9rab jathom <b>≥ 5 mm</b> w el pluviomètre mte3na <b>&lt; 0.5 mm</b>, mara thnin fi 30 jour → alarme. Lel stations el 9rab ken (Manhattan, Rocky Ford, Ashland); Clay w Rock Springs b3ad barcha.</p>
+<div class="kpis">
+<div class="kpi"><b>118/132</b><span>pluviomètres mghattin detectés (2024)</span></div>
+<div class="kpi"><b>14 jour</b><span>médiane bech yetchad</span></div>
+<div class="kpi"><b>0</b><span>fausse alarme fi 4 snin (3 stations)</span></div>
+<div class="kpi"><b>2/30</b><span>strikes fi 30 jour bech ta3ti alarme</span></div>
+</div>
+</section>
+
+<!-- ======================================================== 14 -->
+<section>
+<h2>14 · El résultats lkol <small>756 attaque, 3 sites, test 3la 2024</small></h2>
+<p><b>Setup:</b> 3 stations (AZMET semi-aride, FAWN humide, Kansas continental). Training 2021–2023, kol résultat 3la 2024. Attaquant fel position P1 (el as3ab). 756 = 3 sites × {step, drift, replay} × 4 variables × fou9/louta × 3 ma3ani mta3 12 % × dates mokhtalfa. Alarme ma tet7sebch detection ken tsir zeda fi nafs el nhar bla attaque.</p>
+<table>
+<tr><th>Attaque</th><th>Detector S</th><th>Detector M</th></tr>
+<tr><td>Step 12 % mel valeur</td><td>70 %</td><td>32 %</td></tr>
+<tr><td>Step 12 % mel range</td><td><b>90 %</b></td><td>50 %</td></tr>
+<tr><td>Step 12 % mel écart-type</td><td>35 %</td><td>9 %</td></tr>
+<tr><td>Drift 15 % mel valeur</td><td>81 %</td><td>33 %</td></tr>
+<tr><td>Drift 15 % mel range</td><td><b>94 %</b></td><td>58 %</td></tr>
+<tr><td>Drift 15 % mel écart-type</td><td>49 %</td><td>3 %</td></tr>
+<tr><td>Replay 7 jours</td><td><b>100 %</b> (36/36, lkol 9bal nhar 7)</td><td>92 %</td></tr>
+</table>
+<figure><img src="img/size.png" style="max-height:60mm"><figcaption>El detection te7kmha 7aja wa7da ta9riban: 9addech el attaque kbira 9oddem el désaccord el tabi3i. Fou9 ~1.5σ: tetchad ta9riban dima. Ta7t ~0.7σ: tetkhabba fel bruit (limite physique, point vs 50 km).</figcaption></figure>
+<table>
+<tr><th>Mesure</th><th>Valeur</th></tr>
+<tr><td>Fausses alarmes</td><td>S ≈ 4.7 / station / 3am; M ≈ 1.7</td></tr>
+<tr><td>Latence</td><td>Step ≈ semaine, drift ≈ chhar, replay 9bal nhar 7</td></tr>
+<tr><td>Drift b tbattí (évasion E1)</td><td>Drift 3al température fi 30 → 270 jour: detecté, latence 15 → 72 jour</td></tr>
+<tr><td>Attaques sghar (évasion "stealth", 48 essais par taille)</td><td>2 % → 21 % detectées, 5 % → 38 %, 8 % → 60 %, 12 % → 79 %, 20 % → 94 %: kol ma tsgher, tetkhabba akthar</td></tr>
+<tr><td>Défense kamla, station wa7da, 4 snin</td><td>20.96 s ya3ni <b>14.35 ms</b> l kol mesure</td></tr>
+<tr><td>Mémoire max</td><td><b>29.5 MiB</b></td></tr>
+<tr><td>Taille modèles</td><td>S 1.4 kB/station, replay history 23.5 kB, fusion + bands 2.1 kB, M 4.18 MiB</td></tr>
+</table>
+</section>
+
+<!-- ======================================================== 15 -->
+<section>
+<h2>15 · Phase 2: el système live <small>réseau 7a9i9i 3la laptop</small></h2>
+<table>
+<tr><th>Container</th><th>Dawrou</th></tr>
+<tr><td>5 × sensor</td><td>Kol wa7ed station Kansas, ya9ra data 2024 mta3ha, ysigni b clé mte3ou, heartbeat kol seconde. El modèles 3omrhom ma yemchiw 3al capteur (5ater P1 ycontrolih)</td></tr>
+<tr><td>link-proxy</td><td>El thnia el wa7da bin el capteurs w el base: hna ysirou attaques P2</td></tr>
+<tr><td>base</td><td>FastAPI: vérification, SQLite + ledger, horloge simulée (1 nhar / seconde), warm start (1,261 jour history), el "brain" (scoring nhar b nhar), jiran, décision, dashboard</td></tr>
+<tr><td>attacker</td><td>Console privée (mot de passe, localhost), truth log elli el detectors 3omrhom ma ya9rawh</td></tr>
+<tr><td>intruder</td><td>Attaque P3: ybaddel ligne m5azna</td></tr>
+</table>
+<h3>El checks 3al containers el 7a9i9iyin</h3>
+<table>
+<tr><th>Étape</th><th>Chnowa jarrabna</th><th>Résultat</th></tr>
+<tr><td>Gate 1</td><td>Container yebda → a5dhar fi 0.1 s; yo9ef → gris 0.3 s; kill → gris 3 s</td><td class="yes">15/15</td></tr>
+<tr><td>Stage 2</td><td>Horloge, records 139 bytes, SQLite, ledger, warm start</td><td class="yes">14/14</td></tr>
+<tr><td>Gate 2</td><td>Scores live = scores fichier <b>3la 1,830 station-jour</b>, 6 ms par station-jour</td><td class="yes">11/11</td></tr>
+<tr><td>Stage 4</td><td>Jiran w rain check</td><td class="yes">8/8</td></tr>
+<tr><td>Stage 5</td><td>7 attaques × 5 dates: <b>kol attaque 5/5</b> (step nhar 1–2, drift nhar 11–18, replay nhar 1–4), reset ≤ 8.5 s</td><td class="yes">19/19</td></tr>
+<tr><td>Gate 3</td><td>3 démos kamlin</td><td class="yes">9/9</td></tr>
+<tr><td>Carte "Who caught it?"</td><td>Checks fel navigateur</td><td class="yes">15/15</td></tr>
+<tr><td>Raccourcis démo</td><td>Bouton wa7ed: yattaki w y9ef wa7dou ki yetchad (3.4–4.5 s)</td><td class="yes">8/8</td></tr>
+</table>
+<figure><img src="img/02-dashboard-overview.jpg" style="max-height:66mm"><figcaption>El dashboard mta3 el jury: carte el 5 stations, liens signés lel base, couleurs = trust.</figcaption></figure>
+</section>
+
+<section>
+<h2>15 · Phase 2 <small>(suite) el démo b tsawer</small></h2>
+<div class="two">
+<figure><img src="img/01-attacker-overview.jpg" style="max-height:62mm"><figcaption>Console el attaquant: t5tar station, ba3d attaque (réseau, capteur, serveur).</figcaption></figure>
+<figure><img src="img/attacker-scenes.png" style="max-height:62mm"><figcaption>Raccourcis 1/2/3 + "Caught: day 1 of the attack, 0.7 s": el console ta3ref el 7a9i9a, el base le.</figcaption></figure>
+</div>
+<figure><img src="img/card-clay.png" style="max-height:88mm"><figcaption>Carte "Who caught it?" ba3d attaque 2 (Clay mhacki): provenance PASSED (signature s7i7a), witness FIRED, trust QUARANTINED, timeline, réponse, preuve, w el jiran (advisory only).</figcaption></figure>
+<div class="two">
+<figure><img src="img/05-dashboard-p2.jpg" style="max-height:52mm"><figcaption>Attaque 1 (réseau, Rocky Ford): paquets rejetés, Rocky Ford y9a3ed a5dhar.</figcaption></figure>
+<figure><img src="img/15-dashboard-p3.jpg" style="max-height:52mm"><figcaption>Attaque 3 (serveur, Ashland): LEDGER BROKEN, y9oul el entrée exactement.</figcaption></figure>
+</div>
+</section>
+
+<!-- ======================================================== 16 -->
+<section>
+<h2>16 · 3lech el solution mte3na a9wa</h2>
+<p>N9arnou m3a el approches el o5rin elli el équipes ynajmou ya3mlouhom:</p>
+<table>
+<tr><th>Approche</th><th>P2 réseau</th><th>P3 serveur</th><th>P1 capteur</th><th>Canicule 7a9i9iya</th><th>Site mestour</th><th>Tetfasser</th></tr>
+<tr><td>Signature ken</td><td class="yes">ey</td><td class="mid">ken b ledger</td><td class="no">le</td><td class="yes">ok</td><td class="yes">ok</td><td class="yes">ey</td></tr>
+<tr><td>Seuils / range checks</td><td class="no">le</td><td class="no">le</td><td class="no">le (12 % y9a3ed fel range)</td><td class="no">fausses alarmes</td><td class="mid">ok</td><td class="yes">ey</td></tr>
+<tr><td>Règles physiques ken</td><td class="no">le</td><td class="no">le</td><td class="mid">ken attaque 3la variable wa7da</td><td class="mid">orages s5ounin = ghalet</td><td class="yes">ok</td><td class="yes">ey</td></tr>
+<tr><td>Classifier IA mdarreb 3al attaques</td><td class="no">le</td><td class="no">le</td><td class="mid">ken attaques chbih lel training</td><td class="mid">?</td><td class="no">risque</td><td class="no">le</td></tr>
+<tr><td>Jiran ken</td><td class="no">le</td><td class="no">le</td><td class="mid">ey, ama attaquant ycontroli jiran</td><td class="yes">ok</td><td class="no">lezem jiran</td><td class="yes">ey</td></tr>
+<tr><td><b>SensorGuard</b></td><td class="yes">ey (signature)</td><td class="yes">ey (ledger)</td><td class="yes">ey (témoin NASA + trust)</td><td class="yes">0 quarantaine</td><td class="yes">thresholds par site, leave-one-site-out</td><td class="yes">ey</td></tr>
+</table>
+<h3>El n9at el a9wa</h3>
+<ol>
+<li><b>Ychedd el 3 positions</b> mta3 el attaquant, kol wa7da b layer mtakhasses.</li>
+<li><b>El fekra el kbira tjeweb 3al challenge exactement:</b> "data plausible ama ghalta" → témoin indépendant elli el attaquant ma ynajemch ylamsou.</li>
+<li><b>Kol 7aja mesurée, mouch mfas9a:</b> detection, fausses alarmes, latence, mémoire, overhead sécurité: kol chay el challenge yotlbou.</li>
+<li><b>Préparés lel site mestour:</b> thresholds men el bruit mta3 kol site, fusion leave-one-site-out, bla modèle mta3 attaques.</li>
+<li><b>Yfakker fel décision, mouch ken fel detection:</b> el défense t9os el jours el ghaltin mta3 el fella7.</li>
+<li><b>Honnêteté:</b> n9oulou el limites w nsala7 el ghaltat (replay "nhar 1" → "9bal nhar 7").</li>
+<li><b>Prototype live kamel:</b> 9 containers, 3 attaques live, 305 tests, kol étape mjarba 3la containers 7a9i9iyin.</li>
+<li><b>Khfif:</b> 29.5 MiB, 14 ms l kol mesure, laptop 3adi, bla matériel spécial.</li>
+</ol>
+</section>
+
+<!-- ======================================================== 17 -->
+<section>
+<h2>17 · El limites <small>b sra7a</small></h2>
+<table>
+<tr><th>Limite</th><th>Tafsir</th></tr>
+<tr><td><b>Attaques sghar</b></td><td>Ta7t ~0.7σ mel désaccord el tabi3i (ya3ni "12 % mel écart-type" w barcha 7ala mta3 ri7) ma yetchedouch. Limite physique: point vs 50 km</td></tr>
+<tr><td><b>Sentinel-2 ma tsana3ech</b></td><td>Fel data officielle, ama mazel (yestanna credentials Copernicus). Hedha el gap el a wdha7 lel jury GRSS</td></tr>
+<tr><td><b>Règles physiques R2</b></td><td>Designées, ama ma tsan3ouch (section 7)</td></tr>
+<tr><td><b>Cold start</b></td><td>Ken el jury y3ti série wa7dha bla history nadhifa, el calibration t7taj mode jdid: mazel ma tsana3ech (risque 3al critère 20 points)</td></tr>
+<tr><td><b>Fausses alarmes ba3d bard janvier 2024</b></td><td>Fel 5 stations Kansas, ba3d el arctic outbreak (13–17 janvier), 5ater el humidité b3idet 3la NASA. Fenêtre el démo (15 juin → 14 sept) nadhifa</td></tr>
+<tr><td><b>3 sites, 3am test wa7ed</b></td><td>Threshold el quarantine m3abbi 3la jours nadhifa 9lal: a9al partie stable</td></tr>
+<tr><td><b>Collusion</b></td><td>Jarrabna ken station wa7da attaquée fi wa9t wa7ed</td></tr>
+<tr><td><b>Replay w el fella7</b></td><td>11.9 % jours ghaltin b SensorGuard vs 16.1 % bla: a7sen, ama mouch barcha</td></tr>
+</table>
+<h3>El 5atwet el jeyin</h3>
+<ol>
+<li><b>Cold start</b> lel site mestour (a ahem wa7da: critère 20 points + tie-break).</li>
+<li><b>Sentinel-2</b>: check basit (cloud fraction mel satellite vs chams el station).</li>
+<li>Règles physiques (plafond solaire) kima résidu zéyed.</li>
+<li>Blind rehearsal 3al sites A w B (Yuma Valley, Homestead), elli msakrin w 3omrna ma 7allinehom.</li>
+</ol>
+</section>
+
+<!-- ======================================================== 18 -->
+<section>
+<h2>18 · Glossaire</h2>
+<table>
+<tr><th>Kelma</th><th>Ma3neha</th></tr>
+<tr><td>Ed25519</td><td>Algorithme signature numérique: sghir, fissa3, ma yetzawwerch</td></tr>
+<tr><td>Sequence number</td><td>Numéro yatla3 m3a kol paquet; paquet 9dim yetchad</td></tr>
+<tr><td>Hash chain / ledger</td><td>Kol record fih hash mta3 elli 9balou (SHA-256); tbaddel wa7ed → el chain tetkasser</td></tr>
+<tr><td>NASA POWER</td><td>Météo quotidienne men NASA (satellite + modèles), grille ~50 km: el témoin</td></tr>
+<tr><td>Residual standardisé</td><td>(station − NASA calibré) / spread 3adi</td></tr>
+<tr><td>Median / MAD</td><td>Moyenne w écart robustes: ma yetfaltouch b valeurs chadda</td></tr>
+<tr><td>Ridge regression</td><td>Régression linéaire m3a pénalité: témoin a7sen lel humidité</td></tr>
+<tr><td>AR(1) whitening</td><td>Na7iw el ta3al9 bin nhar w nhar bech CUSUM yekhdem s7i7</td></tr>
+<tr><td>CUSUM</td><td>Somme cumulée mta3 el écarts: ychedd décalage dayem</td></tr>
+<tr><td>Mann-Kendall / Sen slope</td><td>Test de tendance w pente robuste: ychedd drift</td></tr>
+<tr><td>Mahalanobis</td><td>Distance multi-variables: ychedd combinaison ghriba</td></tr>
+<tr><td>Chi-square</td><td>Loi statistique elli tet3ti el threshold mta3 Mahalanobis</td></tr>
+<tr><td>LOF</td><td>Local Outlier Factor: point anormal ki densité mte3ou a9al men jiranou (detector M)</td></tr>
+<tr><td>One-class</td><td>Modèle yet3allem el normal ken</td></tr>
+<tr><td>Logistic regression</td><td>Modèle y7awwel features → probabilité</td></tr>
+<tr><td>Leave-one-site-out</td><td>Nscoriw kol site b modèle 3omrou ma chafou</td></tr>
+<tr><td>ROC-AUC / Brier</td><td>Mesures jawda mta3 probabilité (AUC a9rab l 1 a7sen; Brier a9rab l 0 a7sen)</td></tr>
+<tr><td>Hysteresis</td><td>Bech yo5roj men quarantine lezem el trust yarja3 fou9 limite de-weight, mouch ghir quarantine</td></tr>
+<tr><td>FAO-56 / ET0</td><td>Formule standard mta3 évapotranspiration</td></tr>
+<tr><td>Water balance</td><td>Mtar − ET0 3la 30 jour</td></tr>
+<tr><td>P1 / P2 / P3</td><td>Attaquant fel capteur / fel réseau / fel serveur</td></tr>
+</table>
+<p class="small" style="margin-top:14pt">Sources: README.md, docs/04-signal-processing-and-detection.md, docs/detector_s.md, docs/detector_m.md, docs/trust-and-response.md, docs/evaluation.md, docs/phase2/*, results/eval/report/*.csv, results/live/*. Document fait le 9 décembre 2026.</p>
+</section>
+
+</body>
+</html>

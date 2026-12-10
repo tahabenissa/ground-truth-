@@ -34,6 +34,21 @@ STATIC = Path(__file__).with_name("static_attacker")
 USERNAME = "attacker"
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
+# One-click scenes for the stage: stop the last attack, let the days run, launch, and pause as soon as the defence
+# shows the catch.  "until" is read from the public base-station data only, like the jury dashboard.
+SCENES = (
+    {"id": "network", "preset": "link-change", "target": "rocky-ford", "title": "1 · Network attack on Rocky Ford",
+     "until": "caught", "after_s": 1.5, "waiting": "waiting for the first rejected packet"},
+    {"id": "sensor", "preset": "sensor-step", "target": "clay", "title": "2 · Hacked sensor: Clay",
+     "until": "quarantined", "after_s": 0.0, "waiting": "waiting for Clay to turn magenta (quarantined)"},
+    {"id": "server", "preset": "server-rewrite", "target": "ashland", "title": "3 · Break into the server: Ashland Bottoms",
+     "until": "ledger", "after_s": 0.5, "waiting": "waiting for LEDGER BROKEN"},
+)
+SCENE_BY_ID = {scene["id"]: scene for scene in SCENES}
+SCENE_LEAD_S = 1.5        # after Resume, let the jury see one or two normal days before the attack
+SCENE_TIMEOUT_S = 40.0    # pause anyway if nothing is caught by then
+SCENE_POLL_S = 0.15
+
 
 def _read(path: str | Path) -> str:
     return Path(path).read_text(encoding="utf-8").strip()
@@ -44,6 +59,10 @@ class Controller:
         self.base_url, self.control_dir, self.truth_file, self.scales, self.token = \
             base_url.rstrip("/"), Path(control_dir), Path(truth_file), scales, token
         self.active: dict | None = None
+        self.scene: dict | None = None      # the one-click scene running or just finished, shown on the page
+        self._scene_token = 0
+        self._scene_thread: threading.Thread | None = None
+        self.last: dict | None = None      # the attack just stopped: its result stays on the page until the next one
         self._lock = threading.Lock()
         saved = CommandFile(self.control_dir / POWER_FILE).current() or {}
         self.power_off: set[str] = {s for s in saved.get("off") or [] if s in BY_SLUG}
@@ -116,10 +135,12 @@ class Controller:
             if preset.get("relative_to") in ("range", "std"):
                 command["base"] = self.scales[preset["target"]][preset["variable"]][preset["relative_to"]]
             self._clear()
+            self.last = None
             name = {"P1": sensor_file(preset["target"]), "P2": LINK_FILE, "P3": INTRUDER_FILE}[preset["position"]]
             write_command(self.control_dir, name, command)
             self.active = {"preset": preset_id, "title": preset["title"], "target": target,
-                           "position": preset["position"], "onset": onset, "rehearsed": target == rehearsed}
+                           "position": preset["position"], "onset": onset, "rehearsed": target == rehearsed,
+                           "action": preset["action"], "launched_at": time.time()}
             self._log({"event": "launch", "run": clock.get("run"), "clock_day": clock["day"], **self.active})
             return self.active
 
@@ -128,10 +149,13 @@ class Controller:
             self._clear()
             if self.active:
                 self._log({"event": "stop", **self.active})
+                self.last = self.active
             self.active = None
 
     def reset(self) -> dict:
         self.stop()
+        self.last = None
+        self.scene = None
         for slug in list(self.power_off):       # a reset starts with every sensor switched on
             self.power(slug, True)
         request = urllib.request.Request(f"{self.base_url}/control/reset", data=b"{}", method="POST",
@@ -149,6 +173,96 @@ class Controller:
             result = json.load(reply)
         self._log({"event": "pause" if result.get("paused") else "resume", "clock_day": result.get("day")})
         return result
+
+    def caught(self) -> dict | None:
+        """The running (or just stopped) attack next to the first time the defence flagged its target.
+
+        Only this side knows when the attack started: the base station is just asked what it flagged after a moment.
+        """
+        attack = self.active or self.last
+        if attack is None:
+            return None
+        found = self.read(f"/api/first-catch/{attack['target']}?since={attack['launched_at']:.3f}")["event"]
+        result = {"attack": attack, "event": found, "day_of_attack": None, "seconds": None}
+        if found:
+            result["seconds"] = round(max(0.0, found["at"] - attack["launched_at"]), 1)
+            if found.get("day") and found["kind"] != "ledger_broken":     # the ledger names the changed row's day
+                # Counted like the rehearsal: the onset day is day 1.
+                days = (date.fromisoformat(found["day"]) - date.fromisoformat(attack["onset"])).days + 1
+                result["day_of_attack"] = max(1, days)
+        return result
+
+    # ---------------------------------------------------------------- one-click scenes
+
+    def run_scene(self, scene_id: str) -> dict:
+        scene = SCENE_BY_ID.get(scene_id)
+        if scene is None:
+            raise KeyError("unknown scene")
+        with self._lock:
+            if self.scene and self.scene["state"] == "running":
+                raise ValueError("a scene is already running")
+            self._scene_token += 1
+            token = self._scene_token
+            self.scene = {"id": scene["id"], "title": scene["title"], "state": "running", "step": "starting",
+                          "started_at": time.time(), "seconds": None}
+        self._scene_thread = threading.Thread(target=self._scene_worker, args=(scene, token), daemon=True)
+        self._scene_thread.start()
+        return self.scene
+
+    def cancel_scene(self) -> None:
+        """A button pressed by hand wins: the scene stops waiting and pauses nothing."""
+        with self._lock:
+            self._scene_token += 1
+            if self.scene and self.scene["state"] == "running":
+                self.scene = {**self.scene, "state": "cancelled", "step": "cancelled by hand"}
+
+    def _scene_alive(self, token: int) -> bool:
+        return token == self._scene_token
+
+    def _set_scene(self, token: int, **changes) -> None:
+        with self._lock:
+            if self._scene_alive(token) and self.scene:
+                self.scene = {**self.scene, **changes}
+
+    def _scene_met(self, scene: dict) -> bool:
+        if scene["until"] == "caught":
+            found = self.caught()
+            return bool(found and found["event"])
+        state = self.read("/api/state")
+        if scene["until"] == "quarantined":
+            return (state.get("assessments", {}).get(scene["target"]) or {}).get("band") == "quarantined"
+        return not state.get("ledger", {}).get("ok", True)
+
+    def _scene_worker(self, scene: dict, token: int) -> None:
+        started = time.monotonic()
+        try:
+            self.stop()
+            if self.clock().get("paused"):
+                self._set_scene(token, step="resuming the days")
+                self.pause(False)
+                time.sleep(SCENE_LEAD_S)
+            if not self._scene_alive(token):
+                return
+            self.launch(scene["preset"], scene["target"])
+            self._set_scene(token, step=scene["waiting"])
+            while time.monotonic() - started < SCENE_TIMEOUT_S:
+                if not self._scene_alive(token):
+                    return
+                if self._scene_met(scene):
+                    time.sleep(scene["after_s"])
+                    if not self._scene_alive(token):
+                        return
+                    self.pause(True)
+                    self._set_scene(token, state="caught", step="caught: days paused, explain now",
+                                    seconds=round(time.monotonic() - started, 1))
+                    return
+                time.sleep(SCENE_POLL_S)
+            if self._scene_alive(token):
+                self.pause(True)
+                self._set_scene(token, state="timeout", step=f"not caught within {SCENE_TIMEOUT_S:.0f} s: days paused. "
+                                "Has the run finished? Then press Reset demo.")
+        except (OSError, TimeoutError, ValueError, KeyError) as error:
+            self._set_scene(token, state="error", step=f"stopped: {error}")
 
     def truth(self) -> list[dict]:
         if not self.truth_file.exists():
@@ -204,11 +318,26 @@ def create_app(controller: Controller | None = None, password: str | None = None
             live = {}
         presets = [{k: p.get(k) for k in ("id", "position", "target", "title", "detail", "expect")} for p in PRESETS]
         names = {s.slug: s.name for s in STATIONS}
+        try:
+            caught = controller.caught()
+        except (OSError, TimeoutError, ValueError, KeyError):
+            caught = None
+        scenes = [{k: sc[k] for k in ("id", "title", "target")} for sc in SCENES]
         return {"clock": clock, "active": controller.active, "presets": presets, "stations": names, "live": live,
-                "power_off": sorted(controller.power_off)}
+                "power_off": sorted(controller.power_off), "caught": caught, "scenes": scenes, "scene": controller.scene}
+
+    @app.post("/api/scene")
+    def scene(body: dict):
+        try:
+            return {"scene": controller.run_scene(str(body.get("scene")))}
+        except KeyError:
+            return JSONResponse({"error": "unknown scene"}, status_code=404)
+        except ValueError as error:
+            return JSONResponse({"error": str(error)}, status_code=409)
 
     @app.post("/api/launch")
     def launch(body: dict):
+        controller.cancel_scene()
         try:
             target = body.get("target")
             return {"active": controller.launch(str(body.get("preset")), str(target) if target else None)}
@@ -221,6 +350,7 @@ def create_app(controller: Controller | None = None, password: str | None = None
 
     @app.post("/api/stop")
     def stop():
+        controller.cancel_scene()
         controller.stop()
         return {"active": None}
 
@@ -233,6 +363,7 @@ def create_app(controller: Controller | None = None, password: str | None = None
 
     @app.post("/api/pause")
     def pause(body: dict):
+        controller.cancel_scene()
         try:
             return controller.pause(bool(body.get("paused", True)))
         except (OSError, TimeoutError, ValueError):
@@ -240,6 +371,7 @@ def create_app(controller: Controller | None = None, password: str | None = None
 
     @app.post("/api/reset")
     def reset():
+        controller.cancel_scene()
         try:
             return controller.reset()
         except (OSError, TimeoutError, ValueError):

@@ -16,6 +16,10 @@
   </header>
 
   <section id="running" class="running" role="status" aria-live="polite"></section>
+  <section id="caught" class="caught" role="status" aria-live="polite" hidden>
+    <b id="caught-title"></b>
+    <span id="caught-text"></span>
+  </section>
 
   <div class="actions">
     <button id="pause" type="button">Pause days</button>
@@ -24,6 +28,12 @@
     <a class="stage-link" href="/stage">Open the stage screen</a>
   </div>
   <p id="message" class="message" role="alert"></p>
+
+  <section class="scenes" aria-labelledby="scenes-title">
+    <h2 id="scenes-title"><span class="step">★</span>Demo shortcuts <small>One click: stop the last attack, run the days, launch, pause by itself when caught</small></h2>
+    <div id="scene-buttons" class="scene-buttons"></div>
+    <p id="scene-status" class="scene-status" role="status" aria-live="polite">Keys: 1, 2, 3 run a scene · P pause or resume · S stop the attack</p>
+  </section>
 
   <section aria-labelledby="pick-title">
     <h2 id="pick-title"><span class="step">1</span>Choose the sensor</h2>

@@ -1,0 +1,178 @@
+[
+ {
+  "name": "reset + paused",
+  "t": 9.8
+ },
+ {
+  "name": "all online (paused)",
+  "t": 24.1
+ },
+ {
+  "name": "shot 01-attacker-overview",
+  "t": 27.8
+ },
+ {
+  "name": "shot 02-dashboard-overview",
+  "t": 29.5
+ },
+ {
+  "name": "resumed",
+  "t": 30.2
+ },
+ {
+  "name": "shot 03-dashboard-running",
+  "t": 36.1
+ },
+ {
+  "name": "P2 launched",
+  "t": 36.2
+ },
+ {
+  "name": "P2 first rejections",
+  "t": 38
+ },
+ {
+  "name": "paused after P2",
+  "t": 41.2,
+  "rejected": 4
+ },
+ {
+  "name": "shot 04-attacker-p2-running",
+  "t": 42.2
+ },
+ {
+  "name": "shot 05-dashboard-p2",
+  "t": 43.9
+ },
+ {
+  "name": "shot 06-traffic-p2",
+  "t": 45.2
+ },
+ {
+  "name": "P2 stopped + resumed",
+  "t": 47.1
+ },
+ {
+  "name": "P1 launched",
+  "t": 51.2,
+  "day": "2024-06-29"
+ },
+ {
+  "name": "Clay suspicious",
+  "t": 51.8,
+  "day": "2024-06-30",
+  "trust": 0.5636419709081044
+ },
+ {
+  "name": "shot 07-dashboard-p1-suspicious",
+  "t": 52.4
+ },
+ {
+  "name": "Clay quarantined",
+  "t": 53.7,
+  "day": "2024-07-02",
+  "trust": 0.2437575923875983
+ },
+ {
+  "name": "paused after P1",
+  "t": 54.4
+ },
+ {
+  "name": "shot 08-attacker-p1-running",
+  "t": 55.3
+ },
+ {
+  "name": "shot 09-dashboard-p1-quarantined",
+  "t": 57.3
+ },
+ {
+  "name": "shot 10-checks-p1",
+  "t": 58.5
+ },
+ {
+  "name": "shot 11-curves-p1",
+  "t": 59.6
+ },
+ {
+  "name": "shot 12-water-p1",
+  "t": 60.8
+ },
+ {
+  "name": "P1 stopped + resumed",
+  "t": 62.8
+ },
+ {
+  "name": "shot 13-dashboard-p1-after-stop",
+  "t": 69.8
+ },
+ {
+  "name": "P3 launched",
+  "t": 69.9
+ },
+ {
+  "name": "ledger broken",
+  "t": 71.4,
+  "ledger": {
+   "ok": false,
+   "entries": 126,
+   "first_broken": 109,
+   "station": "ashland",
+   "day": "2024-07-07",
+   "reason": "reading_changed",
+   "checked_ms": 2.96
+  }
+ },
+ {
+  "name": "paused after P3",
+  "t": 73.5
+ },
+ {
+  "name": "shot 14-attacker-p3-running",
+  "t": 74.4
+ },
+ {
+  "name": "shot 15-dashboard-p3",
+  "t": 76.1
+ },
+ {
+  "name": "P3 stopped",
+  "t": 76.6
+ },
+ {
+  "name": "resumed after P3",
+  "t": 77.3
+ },
+ {
+  "name": "Rock Springs switched off",
+  "t": 77.3
+ },
+ {
+  "name": "Rock Springs gray",
+  "t": 77.6
+ },
+ {
+  "name": "shot 15b-dashboard-sensor-off",
+  "t": 79.7
+ },
+ {
+  "name": "shot 15c-attacker-sensor-off",
+  "t": 80.6
+ },
+ {
+  "name": "Rock Springs back",
+  "t": 81
+ },
+ {
+  "name": "reset done",
+  "t": 87,
+  "seconds": 6
+ },
+ {
+  "name": "shot 16-dashboard-after-reset",
+  "t": 91.9
+ },
+ {
+  "name": "shot 17-attacker-after-reset",
+  "t": 92.9
+ }
+]

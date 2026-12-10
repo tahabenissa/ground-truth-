@@ -62,6 +62,8 @@ LINK_ALERT_S = 4.0          # how long a rejected packet keeps the link red
 BEAT_PREFIX = "beat:"         # accepted heartbeats per station ("beat:clay")
 TYPE_PREFIX = "type:"         # counters per record type ("type:reading:accept"), kept apart from the verdicts
 RESET_QUIET_S = 1.0         # packets from before a reset may still be on their way
+# What counts as "the defence caught something": a rejected packet, a hole, a changed ledger or a lower trust band.
+CAUGHT_KINDS = ("rejected", "gap", "ledger_broken", trust_score.DEWEIGHTED, trust_score.QUARANTINED)
 
 
 def _day_before(day: str) -> str:
@@ -670,6 +672,13 @@ def create_app(trust_file: str | Path | None = None, base: BaseStation | None = 
         if slug not in BY_SLUG:
             return JSONResponse({"error": "unknown station"}, status_code=404)
         return await asyncio.to_thread(base.farm, slug, after)
+
+    @app.get("/api/first-catch/{slug}")
+    async def api_first_catch(slug: str, since: float = 0.0):
+        """The first time the defence flagged this station after a moment.  It is asked a time, never told an attack."""
+        if slug not in BY_SLUG:
+            return JSONResponse({"error": "unknown station"}, status_code=404)
+        return {"station": slug, "event": base.store.first_event(BY_SLUG[slug].id, CAUGHT_KINDS, since)}
 
     @app.get("/healthz")
     async def healthz():

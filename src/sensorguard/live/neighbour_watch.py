@@ -202,8 +202,9 @@ class NeighbourWatch:
                     has_reading = bool(np.isfinite(self.values[slug][current]).any())
                     if not has_reading:
                         result["status"] = "unavailable"
+                    # Who voted: neighbours with a reading that day and not quarantined the day before (shown, not stored).
                     results.append({**result, "day": self.day_text[current], "rain_alarm": rain_alarm,
-                                    "has_reading": has_reading})
+                                    "has_reading": has_reading, "voted": voters})
         self.done = t
         return results
 
