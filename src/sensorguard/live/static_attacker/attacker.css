@@ -63,6 +63,30 @@ h2 { margin: 18px 0 8px; font-size: 1.05rem; color: var(--dark); }
 }
 .running.on { border-color: var(--red); background: var(--red); color: #fff; }
 
+.caught { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding: 10px 14px; border: 1px solid var(--line); border-left-width: 5px; border-radius: 8px; background: var(--surface); }
+.caught[hidden] { display: none; }
+.caught span { color: var(--muted); }
+.caught.yes { border-color: #1f8a4c; background: #e9f5ee; }
+.caught.yes b { color: #1f6b3d; }
+.caught.wait { border-color: #c77700; background: #fff4e2; }
+
+.scenes { margin: 14px 0 6px; padding: 12px 14px; border: 2px solid var(--red); border-radius: 10px; background: #fff; }
+.scenes h2 { margin: 0 0 10px; }
+.scenes h2 small { display: block; margin-top: 2px; color: var(--muted); font-size: .8rem; font-weight: 600; }
+.scene-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+button.scene { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 64px; padding: 10px 14px; background: var(--red); color: #fff; text-align: left; }
+button.scene small { color: #ffe3de; font-size: .78rem; font-weight: 600; }
+button.scene:hover:not(:disabled) { background: var(--dark); }
+button.scene.running { background: #c77700; border-color: #c77700; animation: scene-pulse 1s ease-in-out infinite; }
+button.scene.caught { background: #1f8a4c; border-color: #1f8a4c; }
+button.scene.timeout, button.scene.error { background: #555; border-color: #555; }
+@keyframes scene-pulse { 50% { opacity: .75; } }
+.scene-status { margin: 8px 0 0; color: var(--muted); font-weight: 600; }
+.scene-status.running { color: #c77700; }
+.scene-status.caught { color: #1f6b3d; }
+.scene-status.timeout, .scene-status.error { color: var(--red); }
+@media (max-width: 760px) { .scene-buttons { grid-template-columns: minmax(0, 1fr); } }
+
 .actions { display: flex; gap: 8px; margin: 10px 0 4px; }
 
 button {
@@ -81,6 +105,7 @@ button:focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
 button:disabled { opacity: .55; cursor: wait; }
 button.launch { background: var(--red); color: #fff; }
 button.paused { border-color: var(--dark); background: var(--dark); color: #fff; }
+button.paused:hover:not(:disabled) { background: #5e1510; }
 button.launch:hover:not(:disabled) { background: var(--dark); }
 
 .stage-link {

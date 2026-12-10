@@ -79,7 +79,8 @@
 
       <div id="run-banner" class="run-banner float" role="status" hidden>
         <span class="run-icon" aria-hidden="true"></span>
-        <div><b id="run-title"></b><span id="run-text"></span></div>
+        <div><b id="run-title"></b><span id="run-text"></span>
+          <button id="case-open" class="case-open" type="button" hidden>Who caught it?</button></div>
       </div>
 
       <div class="float list-card">
@@ -146,6 +147,9 @@
       <ol id="feed" class="feed"></ol>
       <p id="feed-empty" class="empty">No incidents recorded.</p>
     </div>
+
+    <!-- shown when the presenter pauses the days: which layer caught the latest attack -->
+    <article id="case" class="case float" role="dialog" aria-labelledby="case-title" hidden></article>
   </section>
 
   <!-- ============================================================ details below the map -->
@@ -274,6 +278,7 @@
   <script src="/static/charts.js"></script>
   <script src="/static/farm.js"></script>
   <script src="/static/feed.js"></script>
+  <script src="/static/forensics.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

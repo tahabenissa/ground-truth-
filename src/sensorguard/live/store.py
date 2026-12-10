@@ -113,6 +113,16 @@ class Store:
                  "station": BY_ID[r["station_id"]].slug if r["station_id"] in BY_ID else None,
                  "detail": r["detail"]} for r in reversed(rows)]
 
+    def first_event(self, station_id: int, kinds: tuple[str, ...], since: float) -> dict | None:
+        """The oldest event of these kinds for one station, recorded at or after a wall-clock time."""
+        marks = ", ".join("?" * len(kinds))
+        row = self.db.execute(f"SELECT * FROM events WHERE station_id = ? AND at >= ? AND kind IN ({marks}) "
+                              "ORDER BY id LIMIT 1", (station_id, since, *kinds)).fetchone()
+        if row is None:
+            return None
+        return {"id": row["id"], "at": row["at"], "day": row["day"], "kind": row["kind"],
+                "station": BY_ID[station_id].slug, "detail": row["detail"]}
+
     def trim_events(self) -> None:
         self.db.execute("DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - ?", (KEEP_EVENTS,))
 

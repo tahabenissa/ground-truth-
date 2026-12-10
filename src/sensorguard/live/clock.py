@@ -23,6 +23,7 @@ class SimClock:
         self.days_per_second = days_per_second
         self.running = False
         self.paused = False         # set by the presenter, to explain an attack while the days stand still
+        self._told_paused = False   # the pause value the last update() reported, so a pause alone is published too
         self._monotonic = monotonic
         self._last: float | None = None
 
@@ -38,18 +39,20 @@ class SimClock:
         self.current = self.start
         self.running = False
         self.paused = False
+        self._told_paused = False
         self._last = None
 
     def timestamp(self) -> int:
         return day_to_ts(self.day)
 
     def update(self, any_online: bool) -> bool:
-        """Advance if it is time. Returns True if the day or the running state changed."""
-        was = (self.current, self.running)
+        """Advance if it is time. Returns True if the day, the running state or the pause changed."""
+        was = (self.current, self.running, self._told_paused)
+        self._told_paused = self.paused
         self.running = any_online and not self.finished and not self.paused
         if not self.running:
             self._last = None
-            return was != (self.current, self.running)
+            return was != (self.current, self.running, self.paused)
 
         now = self._monotonic()
         if self._last is None:
@@ -59,7 +62,7 @@ class SimClock:
             self.current += timedelta(days=1)
             self._last += period
         self.running = not self.finished
-        return was != (self.current, self.running)
+        return was != (self.current, self.running, self.paused)
 
     def as_dict(self) -> dict:
         return {"day": self.day, "running": self.running, "finished": self.finished, "paused": self.paused,

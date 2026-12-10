@@ -272,6 +272,17 @@ def test_a_paused_clock_stands_still_and_resumes():
     assert clock.day == "2024-06-20"        # resumes from where it stood, without jumping over the pause
 
 
+def test_a_pause_with_no_sensor_online_is_still_reported():
+    # The presenter pauses before starting the sensors: the dashboard must hear about it, then about the resume.
+    clock = SimClock()
+    assert clock.update(False) is False
+    clock.paused = True
+    assert clock.update(False) is True and clock.as_dict()["paused"] is True
+    assert clock.update(True) is False          # sensors come online while paused: nothing new to say
+    clock.paused = False
+    assert clock.update(False) is True
+
+
 def test_reset_clears_the_pause():
     clock = SimClock()
     clock.paused = True
@@ -451,6 +462,88 @@ def test_the_console_switches_a_sensor_off_and_on(console):
     assert [e["event"] for e in controller.truth()][-2:] == ["switch off", "switch on"] or \
         "switch off" in [e["event"] for e in controller.truth()]
     assert client.post("/api/power", content='{"station":"nowhere","on":false}', headers=JSON).status_code == 404
+
+
+def test_the_base_says_when_it_first_flagged_a_station(keys):
+    base = new_base(keys)
+    base.store.add_event("2024-07-01", "quarantined", CLAY.id, "old case")
+    since = base.store.recent_events()[-1]["at"] + 0.001
+    while base.store.add_event("2024-07-02", "neighbours", CLAY.id, "temp_c")["at"] < since:
+        pass                                                            # a side alert is not a catch
+    base.store.add_event("2024-07-03", "de-weighted", CLAY.id, "steady trend against NASA POWER")
+    base.store.add_event("2024-07-04", "quarantined", CLAY.id, "steady trend against NASA POWER")
+    base.store.add_event("2024-07-03", "rejected", BY_SLUG["manhattan"].id, "forged")
+    with TestClient(create_app(base=base, control_token="")) as client:
+        found = client.get(f"/api/first-catch/clay?since={since}").json()["event"]
+        assert (found["kind"], found["day"]) == ("de-weighted", "2024-07-03")
+        assert client.get(f"/api/first-catch/rocky-ford?since={since}").json()["event"] is None
+        assert client.get("/api/first-catch/nowhere").status_code == 404
+
+
+def test_the_console_counts_the_days_to_detection(console):
+    controller, client, _ = console
+    found = {"event": None}
+    controller.read = lambda path: found if path.startswith("/api/first-catch/clay?since=") else {}
+    client.post("/api/launch", content='{"preset":"sensor-step"}', headers=JSON)
+    caught = client.get("/api/status", headers=AUTH).json()["caught"]
+    assert caught["attack"]["onset"] == "2024-07-02" and caught["event"] is None
+    found["event"] = {"kind": "de-weighted", "day": "2024-07-03", "at": controller.active["launched_at"] + 2.5}
+    caught = client.get("/api/status", headers=AUTH).json()["caught"]
+    assert caught["day_of_attack"] == 2 and caught["seconds"] == 2.5     # the onset day is day 1
+    client.post("/api/stop", content="{}", headers=JSON)
+    assert client.get("/api/status", headers=AUTH).json()["caught"]["day_of_attack"] == 2   # stays after Stop
+    found["event"] = {"kind": "ledger_broken", "day": "2024-06-20", "at": controller.last["launched_at"] + 1.0}
+    caught = client.get("/api/status", headers=AUTH).json()["caught"]
+    assert caught["day_of_attack"] is None and caught["seconds"] == 1.0   # the ledger names an old row's day
+
+
+def scene_fakes(controller, monkeypatch, state):
+    """A base station in memory: the clock starts paused, and the state says what the defence sees."""
+    pauses = []
+    monkeypatch.setattr(attacker_module, "SCENE_LEAD_S", 0.0)
+    monkeypatch.setattr(attacker_module, "SCENE_POLL_S", 0.01)
+    monkeypatch.setattr(controller, "clock", lambda: {"day": "2024-07-01", "running": True, "run": 1, "paused": not pauses or pauses[-1]})
+    monkeypatch.setattr(controller, "pause", lambda paused: pauses.append(paused) or {"paused": paused})
+    monkeypatch.setattr(controller, "read", lambda path: state if path == "/api/state" else {"event": None})
+    return pauses
+
+
+def test_a_scene_launches_and_pauses_when_clay_is_quarantined(console, monkeypatch):
+    controller, client, control = console
+    state = {"assessments": {"clay": {"band": "trusted"}}, "ledger": {"ok": True}}
+    pauses = scene_fakes(controller, monkeypatch, state)
+    reply = client.post("/api/scene", content='{"scene":"sensor"}', headers=JSON)
+    assert reply.status_code == 200
+    controller._scene_thread.join(0.3)
+    assert controller.active["preset"] == "sensor-step" and controller.active["target"] == "clay"
+    assert pauses == [False] and controller.scene["state"] == "running"     # resumed, still waiting
+    assert client.post("/api/scene", content='{"scene":"server"}', headers=JSON).status_code == 409
+    state["assessments"]["clay"]["band"] = "quarantined"
+    controller._scene_thread.join(2)
+    assert pauses == [False, True] and controller.scene["state"] == "caught"
+    assert CommandFile(control / sensor_file("clay")).current()["action"] == "step"
+
+
+def test_a_button_pressed_by_hand_cancels_the_scene(console, monkeypatch):
+    controller, client, _ = console
+    state = {"assessments": {}, "ledger": {"ok": True}}
+    pauses = scene_fakes(controller, monkeypatch, state)
+    client.post("/api/scene", content='{"scene":"server"}', headers=JSON)
+    controller._scene_thread.join(0.2)
+    client.post("/api/stop", content="{}", headers=JSON)
+    state["ledger"]["ok"] = False
+    controller._scene_thread.join(2)
+    assert controller.scene["state"] == "cancelled" and pauses == [False]  # nothing paused after the hand press
+    assert client.post("/api/scene", content='{"scene":"nothing"}', headers=JSON).status_code == 404
+
+
+def test_a_scene_pauses_anyway_when_nothing_is_caught(console, monkeypatch):
+    controller, client, _ = console
+    pauses = scene_fakes(controller, monkeypatch, {"assessments": {}, "ledger": {"ok": True}})
+    monkeypatch.setattr(attacker_module, "SCENE_TIMEOUT_S", 0.2)
+    client.post("/api/scene", content='{"scene":"server"}', headers=JSON)
+    controller._scene_thread.join(2)
+    assert controller.scene["state"] == "timeout" and pauses == [False, True]
 
 
 def test_replay_waits_until_there_is_a_week_to_copy(console):

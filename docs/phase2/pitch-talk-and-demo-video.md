@@ -34,6 +34,24 @@ first version. All were fixed:
 - One frame suggested layer 2 values for a rejected packet. It now frames only the layer 1 checks.
 - The talk's results chart put farm days (7.1 %) next to detection rates (94 %) on one scale. They are now separate.
 
+## Re-recorded with the new dashboard (7 Dec 2026)
+
+The first recording (29 Nov) showed the dashboard from before the 6.3 redesign. The demo was recorded again on the
+current code (field map dashboard, plus the uncommitted pause fix in `clock.py`), and both pieces were rebuilt.
+
+- `capture.mjs`: the dashboard scrolls under the new sticky top bar, so the Traffic and Detection sections are now
+  scrolled to below it.
+- The first clip (sensors starting) now shows the dashboard's **field map**: the stations turn green there.
+- The narration follows what the new run shows: **three** of four detectors in alarm on Clay (was two); the decisions
+  differ on **21 July** at the pause (they first split on 18 July, then "with SensorGuard" also said severe drought for
+  two days, so "the correction is not perfect" stays); the rewritten Ashland record is from **24 July** (was 22 July);
+  trust falls "within a few days". The frame on the P2 still now shows the traffic map (link under attack, signature
+  failed), because the detection steps are above it on the new page. The "Decision" step is now called "Response".
+- Reset took about 12 s in this run, so its clip plays at 2.4x (the tag says so).
+- New video: 3:12, `films/sensorguard-p2-demo/build/SensorGuard-live-demo.mp4`, also copied to
+  `films/sensorguard-p2-talk/SensorGuard-live-demo.mp4`. The talk deck's screens slide now shows the new dashboard.
+- The old recording and builds are kept in `films/_backup-2026-11-29`.
+
 ## What remains
 
 - Rehearse the talk aloud with the presenter timer: 601 words, about 4:20 at a calm pace.

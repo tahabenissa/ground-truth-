@@ -81,7 +81,11 @@ One document per step of [`full plan for phase 2.md`](../full%20plan%20for%20pha
 | 6.1 | [Live dashboard and sensor picker](6.1-live-dashboard-and-sensor-picker.md) | Done | Test on real phones |
 | 6.2 | [Stage view](6.2-stage-view.md) | Done | Try on the real datashow |
 | 6.3 | [Dashboard redesign](6.3-dashboard-redesign.md) | Done | Rebuild the base image for the running demo |
+| 6.4 | ["Who caught it?" card](6.4-who-caught-it.md) | Done, 15 of 15 browser checks (with the neighbours section) | Try on the real datashow; add one pause line to the presenter guide |
+| 6.5 | [Demo shortcuts](6.5-demo-shortcuts.md) | Done, 8 of 8 on real containers | Try on the real datashow |
 | – | [Run from a clean clone](run-from-a-clean-clone.md) | Done | Have a teammate try it on their own computer |
+| – | [Live demo presenter guide](live-demo-presenter-guide.md) | Done | Rehearse aloud with a timer; `docker compose up -d base` for the pause fix |
+| – | [Live demo script](live-demo-script.md) | Done: every click and every line, with the "Who caught it?" card | Rehearse aloud with a timer |
 | Gate 3 | [The full demo](gate-3.md) | **Passed**, 9 of 9 | Time the spoken demo |
 
 ## Stage 7: Win the hidden test

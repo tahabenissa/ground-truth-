@@ -240,6 +240,7 @@ def test_too_few_neighbours_gives_no_verdict(watch_setup):
         watch.add_reading(s, "2024-01-01", full_values(frames[s], day))
     result = next(r for r in watch.evaluate("2024-01-01") if r["station"] == slugs[0])
     assert result["voters"] == 1 and result["status"] == "unavailable"
+    assert result["voted"] == [slugs[1]]          # the dashboard card names who voted
 
 
 def test_a_restart_continues_exactly_even_after_a_late_reading(watch_setup):

@@ -156,6 +156,7 @@ function showRunBanner(clock) {
   let tone = "";
   let title = "";
   let text = "";
+  let show = false;
   if (clock.finished) {
     tone = "done";
     title = "Simulation finished.";
@@ -164,6 +165,7 @@ function showRunBanner(clock) {
     tone = "paused";
     title = "Paused by the presenter.";
     text = " The days are frozen, so decisions do not change. Heartbeats still arrive. Press Resume to continue.";
+    show = true;
   } else if (!clock.running) {
     tone = "waiting";
     title = "Waiting for sensors.";
@@ -173,6 +175,7 @@ function showRunBanner(clock) {
   banner.className = `run-banner ${tone}`;
   byId("run-title").textContent = title;
   byId("run-text").textContent = text;
+  byId("case-open").hidden = !show;
 }
 
 function showLedger(ledger) {
@@ -318,6 +321,7 @@ function connect() {
     }
     if (event.type === "incident") {
       SG.Feed.add(event);
+      SG.Forensics.incident(event);
       return;
     }
     if (event.type === "state") {
@@ -344,9 +348,11 @@ function connect() {
       SG.Feed.load(event.events);
       SG.select(SG.selected || "clay");
       SG.Detector.setState(event);
+      SG.Forensics.setState(event);
       if (newRun) SG.Charts.reset();
     } else if (event.type === "station") {
       stations.set(event.station, event);
+      SG.Forensics.station(event);
     } else if (event.type === "record") {
       showRecords(event);
     } else if (event.type === "reading") {
@@ -355,6 +361,7 @@ function connect() {
       const station = stations.get(event.station);
       if (station) stations.set(event.station, { ...station, trust: event.trust, band: event.band });
       SG.Detector.trust(event);
+      SG.Forensics.trust(event);
     } else if (event.type === "link") {
       if (event.state === "attacked") links.set(event.station, event.reason);
       else links.delete(event.station);
@@ -362,16 +369,20 @@ function connect() {
     } else if (event.type === "neighbours") {
       neighbourChecks.set(event.station, event);
       SG.Detector.neighbours(event);
+      SG.Forensics.neighbours(event);
     } else if (event.type === "clock") {
       showClock(event);
+      SG.Forensics.clock(event);
     } else if (event.type === "ledger") {
       showLedger(event);
+      SG.Forensics.ledger(event);
     }
     render();
   };
 }
 
 SG.onSelect.push(render);
+byId("case-open").addEventListener("click", () => SG.Forensics.show());
 byId("follow").addEventListener("change", (event) => { SG.follow = event.target.checked; });
 connect();
 setInterval(render, 1000);
