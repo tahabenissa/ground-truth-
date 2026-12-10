@@ -3,7 +3,7 @@
     python scripts/make_readme_figures.py
 
 Reads results/eval/standard and results/eval/trust (run scripts/run_all.py and
-scripts/run_trust.py first) and writes docs/images/*.png.
+scripts/run_trust.py first) and writes images/*.png.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import pandas as pd  # noqa: E402
 from sensorguard import assess as A  # noqa: E402
 from sensorguard import pipeline as pl  # noqa: E402
 
-OUT = pl.REPO_ROOT / "docs" / "images"
+OUT = pl.REPO_ROOT / "images"
 # Reference palette, categorical slots 1-3 (validated colour-blind safe), text and surface tokens.
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
 INK, INK2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
